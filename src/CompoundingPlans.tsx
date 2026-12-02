@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Target, TrendingUp, AlertTriangle, ChevronRight, Activity, CheckCircle2, Layers, Sparkles, Zap, ShieldCheck, Brain, Clock, Play, RotateCcw, BarChart3, MessageSquare, Smile, Meh, Frown, Plus, Calculator, FileDown, Download, Share2, Trophy } from 'lucide-react';
+import { Target, TrendingUp, AlertTriangle, ChevronRight, Activity, CheckCircle2, Layers, Sparkles, Zap, ShieldCheck, Brain, Clock, Play, RotateCcw, BarChart3, MessageSquare, Smile, Meh, Frown, Plus, Calculator, FileDown, Download, Share2, Trophy, Lock } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ParadoxStrategy } from './ParadoxStrategy';
 import { PocketSniperApp } from './components/calculator/PocketSniperApp';
@@ -10,6 +10,8 @@ import {
   ParadoxShareData,
   getParadoxModeConfig,
   getPlansForMode,
+  getParadoxSequentialState,
+  toggleParadoxStepSequential,
   exportParadoxCSV,
   exportParadoxPDF
 } from './utils/paradoxEngine';
@@ -250,7 +252,12 @@ export const CompoundingPlans = () => {
     return { winRate, total, bestEmotion };
   }, [journalEntries]);
 
-  // Calculate session stats
+  const seqState = React.useMemo(
+    () => getParadoxSequentialState(activePlan, completedSteps),
+    [activePlan, completedSteps]
+  );
+
+  // Calculate session stats (strictly from contiguous sequentially completed steps)
   const sessionStats = React.useMemo(() => {
     let totalProfit = 0;
     let completedCount = 0;
@@ -259,12 +266,11 @@ export const CompoundingPlans = () => {
 
     activePlan.phases.forEach((phase, pIdx) => {
       const phaseTrades = phase.trades || [];
-      const lastStepKey = `${activePlan.id}-${pIdx}-${phaseTrades.length - 1}`;
-      const isPhaseFinished = phaseTrades.length > 0 && !!completedSteps[lastStepKey];
+      const isPhaseFinished = !!seqState.phaseDone[pIdx];
 
       phaseTrades.forEach((amount, tIdx) => {
-        const stepKey = `${activePlan.id}-${pIdx}-${tIdx}`;
-        if (completedSteps[stepKey]) {
+        const meta = seqState.stepMap[`${pIdx}-${tIdx}`];
+        if (meta?.isDone) {
           const profit = (amount * payoutRate);
           totalProfit += profit;
           totalStaked += amount;
@@ -287,7 +293,7 @@ export const CompoundingPlans = () => {
     });
 
     return { totalProfit, completedCount, totalStaked, totalLockedProfit };
-  }, [completedSteps, activePlan, payoutRate]);
+  }, [activePlan, seqState, payoutRate]);
 
   const totalVaultCombined = Number((sessionStats.totalLockedProfit + vaultedTotal).toFixed(2));
 
@@ -304,18 +310,13 @@ export const CompoundingPlans = () => {
   };
 
   const toggleStep = (planId: string, pIndex: number, tIndex: number) => {
-    const key = `${planId}-${pIndex}-${tIndex}`;
-    const wasDone = !!completedSteps[key];
-    const nextSteps = { ...completedSteps, [key]: !wasDone };
-    const wasAllDone = activePlan.phases.every((ph, pi) =>
-      (ph.trades || []).every((_, ti) => !!completedSteps[`${planId}-${pi}-${ti}`])
-    );
-    const isNowAllDone = activePlan.phases.every((ph, pi) =>
-      (ph.trades || []).every((_, ti) => !!nextSteps[`${planId}-${pi}-${ti}`])
-    );
-    setCompletedSteps(nextSteps);
+    if (planId !== activePlan.id) return;
+    const wasAllDone = seqState.isPlanComplete;
+    const res = toggleParadoxStepSequential(activePlan, completedSteps, pIndex, tIndex);
+    if (!res.changed) return;
+    setCompletedSteps(res.nextSteps);
 
-    if (!wasAllDone && isNowAllDone) {
+    if (!wasAllDone && res.isPlanComplete) {
       setCyclesByPlan(prev => ({ ...prev, [planId]: (prev[planId] || 0) + 1 }));
       setOtmNotice(`Cycle Complete! All ${activePlan.phases.length} phases cleared.`);
     }
@@ -359,32 +360,35 @@ export const CompoundingPlans = () => {
       const ph = activePlan.phases[phaseIdx];
       const trades = ph.trades || [ph.start];
       const nextPh = activePlan.phases[phaseIdx + 1];
-      const phDone = trades.filter((_, ti) => !!completedSteps[`${activePlan.id}-${phaseIdx}-${ti}`]).length;
-      const phStart = trades[0] || seedAmt;
+      const isPhUnlocked = !!seqState.phaseUnlocked[phaseIdx];
+      const isPhDone = !!seqState.phaseDone[phaseIdx];
+      const phDone = trades.filter((_, ti) => !!seqState.stepMap[`${phaseIdx}-${ti}`]?.isDone).length;
+      const phStart = isPhUnlocked ? (trades[0] || seedAmt) : 0;
       const finalRet = (trades[trades.length - 1] || phStart) * (1 + payoutRate);
       const earnedProfit = trades.reduce(
-        (acc, amt, ti) => (completedSteps[`${activePlan.id}-${phaseIdx}-${ti}`] ? acc + amt * payoutRate : acc),
+        (acc, amt, ti) => (seqState.stepMap[`${phaseIdx}-${ti}`]?.isDone ? acc + amt * payoutRate : acc),
         0
       );
-      const dispProfit = phDone > 0 ? earnedProfit : (finalRet - phStart);
-      const phLocked = nextPh ? Math.max(0, finalRet - nextPh.start) : Math.max(0, finalRet - phStart);
+      const phLocked = isPhDone
+        ? (nextPh ? Math.max(0, finalRet - nextPh.start) : Math.max(0, finalRet - phStart))
+        : 0;
 
       setShareData({
         title: `Paradox ${paradoxMode} · ${activePlan.title} (${ph.title})`,
         shareHeadline: `ALADDINSNIPER PARADOX ${paradoxMode} · PHASE ${phaseIdx + 1} REPORT`,
-        heroLabel: phDone === trades.length ? 'PHASE PROFIT SECURED' : phDone > 0 ? 'LIVE PHASE PROFIT' : 'PROJECTED PHASE GAIN',
+        heroLabel: isPhDone ? 'PHASE PROFIT SECURED' : phDone > 0 ? 'LIVE PHASE PROFIT' : isPhUnlocked ? 'PHASE IN PROGRESS' : 'PHASE LOCKED',
         seedLabel: 'Phase Start Seed',
         engineLabel: `Paradox ${paradoxMode}`,
-        profitOrLoss: Number(dispProfit.toFixed(2)),
+        profitOrLoss: Number(earnedProfit.toFixed(2)),
         startingBalance: Number(phStart.toFixed(2)),
-        endingBalance: Number((phDone > 0 ? phStart + dispProfit : finalRet).toFixed(2)),
+        endingBalance: Number((phStart + earnedProfit).toFixed(2)),
         vaultedAmount: Number(phLocked.toFixed(2)),
-        winsCount: phDone > 0 ? phDone : trades.length,
+        winsCount: phDone,
         lossesCount: 0,
-        tradesCount: phDone > 0 ? phDone : trades.length,
+        tradesCount: phDone,
         winRate: 100,
         payoutRate: payPct,
-        strategyGoal: `P${phaseIdx + 1}/${activePlan.phases.length} (${phDone}/${trades.length}T · Lock $${phLocked.toFixed(2)})`,
+        strategyGoal: `P${phaseIdx + 1}/${activePlan.phases.length} (${phDone}/${trades.length}T${isPhDone ? ` · Lock $${phLocked.toFixed(2)}` : ''})`,
         timestamp: nowLabel
       });
       return;
@@ -392,25 +396,22 @@ export const CompoundingPlans = () => {
 
     const totalSteps = activePlan.phases.reduce((a, p) => a + (p.trades?.length || 1), 0);
     const doneSteps = sessionStats.completedCount;
-    const lastPh = activePlan.phases[activePlan.phases.length - 1];
-    const lastTrades = lastPh?.trades || [seedAmt];
-    const targetTopRet = (lastTrades[lastTrades.length - 1] || seedAmt) * (1 + payoutRate);
-    const dispPnL = doneSteps > 0 ? sessionStats.totalProfit : Math.max(0, targetTopRet - seedAmt);
-    const dispEnd = doneSteps > 0 ? (seedAmt + sessionStats.totalProfit + totalVaultCombined) : targetTopRet;
+    const dispPnL = doneSteps > 0 ? sessionStats.totalProfit : 0;
+    const dispEnd = doneSteps > 0 ? (seedAmt + sessionStats.totalProfit + totalVaultCombined) : seedAmt;
 
     setShareData({
       title: `Paradox ${paradoxMode} · ${activePlan.title}`,
       shareHeadline: `ALADDINSNIPER PARADOX ${paradoxMode} MASTER REPORT`,
-      heroLabel: doneSteps > 0 ? 'PARADOX EARNED PROFIT' : 'PROJECTED FULL CYCLE GAIN',
+      heroLabel: doneSteps > 0 ? 'PARADOX EARNED PROFIT' : 'STEP 1 ACTIVE · SEQUENTIAL LOCK',
       seedLabel: 'Phase 1 Seed',
       engineLabel: `Paradox ${paradoxMode} (${modeConfig.phasesCount}×${modeConfig.stepsPerPhase})`,
       profitOrLoss: Number(dispPnL.toFixed(2)),
       startingBalance: Number(seedAmt.toFixed(2)),
       endingBalance: Number(dispEnd.toFixed(2)),
       vaultedAmount: totalVaultCombined,
-      winsCount: doneSteps > 0 ? doneSteps : totalSteps,
+      winsCount: doneSteps,
       lossesCount: 0,
-      tradesCount: doneSteps > 0 ? doneSteps : totalSteps,
+      tradesCount: doneSteps,
       winRate: 100,
       payoutRate: payPct,
       strategyGoal: `${doneSteps}/${totalSteps}T · Cycles ×${planCycles}`,
@@ -830,13 +831,19 @@ export const CompoundingPlans = () => {
                   <div className="space-y-4">
                     {activePlan.phases.map((phase, pIndex) => {
                       const trades = phase.trades || [];
-                      const phaseCompletedSteps = trades.filter((_, tIndex) => completedSteps[`${activePlan.id}-${pIndex}-${tIndex}`]).length;
+                      const isPhaseUnlocked = !!seqState.phaseUnlocked[pIndex];
+                      const isPhaseDone = !!seqState.phaseDone[pIndex];
+                      const phaseCompletedSteps = trades.filter((_, tIndex) => !!seqState.stepMap[`${pIndex}-${tIndex}`]?.isDone).length;
                       const phaseProgress = trades.length > 0 ? (phaseCompletedSteps / trades.length) * 100 : 0;
 
                       return (
                         <div key={`${activePlan.id}-${pIndex}`} id={`phase-container-${pIndex}`} className="relative group">
                            <div className="relative z-10 flex flex-col gap-3">
-                              <div className="bg-zinc-900/80 ring-1 ring-white/10 rounded-xl overflow-hidden transition-all duration-300 hover:ring-white/20 shadow-2xl relative">
+                              <div className={`ring-1 rounded-xl overflow-hidden transition-all duration-300 shadow-2xl relative ${
+                                isPhaseUnlocked
+                                  ? 'bg-zinc-900/80 ring-white/10 hover:ring-white/20'
+                                  : 'bg-zinc-950/70 ring-white/5'
+                              }`}>
                                  <div className="h-0.5 w-full bg-white/5 relative z-20">
                                     <motion.div
                                       initial={{ width: 0 }}
@@ -848,25 +855,37 @@ export const CompoundingPlans = () => {
                                  <div className="p-3 sm:p-4">
                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-4 gap-3">
                                       <div className="flex items-center gap-3">
-                                         <div className={`w-8 h-8 rounded flex items-center justify-center ring-1 ${activeStyles.neon} ${activeStyles.ring} ${activeStyles.iconBg} shrink-0 shadow-lg`}>
-                                            <span className={`text-sm font-black ${activeStyles.text}`}>{pIndex + 1}</span>
+                                         <div className={`w-8 h-8 rounded flex items-center justify-center ring-1 shrink-0 shadow-lg ${
+                                           isPhaseUnlocked
+                                             ? `${activeStyles.neon} ${activeStyles.ring} ${activeStyles.iconBg}`
+                                             : 'ring-white/10 bg-zinc-900/80'
+                                         }`}>
+                                            {isPhaseUnlocked ? (
+                                              <span className={`text-sm font-black ${activeStyles.text}`}>{pIndex + 1}</span>
+                                            ) : (
+                                              <Lock className="w-3.5 h-3.5 text-zinc-500" />
+                                            )}
                                          </div>
                                          <div>
                                             <h4 className="text-base font-bold text-white tracking-tight leading-tight">{phase.title}</h4>
                                             <span className="text-[10px] text-zinc-400 font-mono tabular-nums">
-                                              Start ${phase.start.toFixed(2)} · {phaseCompletedSteps}/{trades.length} Paid
+                                              {isPhaseUnlocked
+                                                ? `Start $${phase.start.toFixed(2)} · ${phaseCompletedSteps}/${trades.length} Paid`
+                                                : `Locked · Complete Phase ${pIndex} to unlock`}
                                             </span>
                                          </div>
                                       </div>
 
                                       <div className="flex flex-wrap items-center gap-2">
-                                         <button
-                                           onClick={() => openParadoxShare(pIndex)}
-                                           className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 ring-1 ring-amber-500/35 text-amber-300 text-[9px] font-bold uppercase tracking-wider"
-                                           title="Share Phase P&L"
-                                         >
-                                           <Share2 className="w-3 h-3" /> Share
-                                         </button>
+                                         {isPhaseUnlocked && (
+                                           <button
+                                             onClick={() => openParadoxShare(pIndex)}
+                                             className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 ring-1 ring-amber-500/35 text-amber-300 text-[9px] font-bold uppercase tracking-wider"
+                                             title="Share Phase P&L"
+                                           >
+                                             <Share2 className="w-3 h-3" /> Share
+                                           </button>
+                                         )}
                                          <div className="flex items-center gap-1 bg-black/40 p-1 rounded-lg ring-1 ring-white/5">
                                             <button
                                                onClick={() => startTimer(`${activePlan.id}-${pIndex}`, 0, 'session', 'Active')}
@@ -892,61 +911,87 @@ export const CompoundingPlans = () => {
                                             </button>
                                          </div>
 
-                                         <button
-                                           onClick={() => {
-                                             setCompletedSteps(prev => {
-                                               const next = { ...prev };
-                                               Object.keys(next).forEach(key => {
-                                                 if (key.startsWith(`${activePlan.id}-${pIndex}-`)) delete next[key];
+                                         {isPhaseUnlocked && (
+                                           <button
+                                             onClick={() => {
+                                               setCompletedSteps(prev => {
+                                                 const next = { ...prev };
+                                                 Object.keys(next).forEach(key => {
+                                                   if (!key.startsWith(`${activePlan.id}-`)) return;
+                                                   const rest = key.slice(`${activePlan.id}-`.length);
+                                                   const phNum = Number(rest.split('-')[0]);
+                                                   if (!Number.isNaN(phNum) && phNum >= pIndex) delete next[key];
+                                                 });
+                                                 return next;
                                                });
-                                               return next;
-                                             });
-                                           }}
-                                           className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 ring-1 ring-rose-500/20 text-rose-400 text-[9px] font-bold uppercase tracking-wider"
-                                         >
-                                            <RotateCcw className="w-3 h-3" /> Clear Phase
-                                         </button>
+                                             }}
+                                             className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 ring-1 ring-rose-500/20 text-rose-400 text-[9px] font-bold uppercase tracking-wider"
+                                           >
+                                              <RotateCcw className="w-3 h-3" /> Clear Phase
+                                           </button>
+                                         )}
                                       </div>
                                    </div>
 
-                                   {/* Step Execution Grid */}
+                                   {/* Step Execution Grid (Strict Sequential Lock/Unlock) */}
                                    <div className="grid grid-cols-2 xs:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-1.5">
                                       {trades.map((amount, tIndex) => {
                                         const isLast = tIndex === trades.length - 1;
                                         const isFirst = tIndex === 0;
-                                        const stepKey = `${activePlan.id}-${pIndex}-${tIndex}`;
-                                        const isDone = completedSteps[stepKey];
+                                        const meta = seqState.stepMap[`${pIndex}-${tIndex}`];
+                                        const isDone = !!meta?.isDone;
+                                        const isCurrent = !!meta?.isCurrent;
+                                        const isLocked = !!meta?.isLocked;
 
                                         return (
                                           <motion.button
                                             key={tIndex}
-                                            whileTap={{ scale: 0.96 }}
-                                            onClick={() => toggleStep(activePlan.id, pIndex, tIndex)}
+                                            type="button"
+                                            disabled={isLocked}
+                                            whileTap={isLocked ? undefined : { scale: 0.96 }}
+                                            onClick={() => !isLocked && toggleStep(activePlan.id, pIndex, tIndex)}
                                             className={`group/step relative p-2.5 rounded-lg text-left transition-all duration-200 border ring-1 ${
                                               isDone
-                                                ? 'bg-emerald-500/20 ring-emerald-500/80 border-emerald-500/50 shadow-[0_0_20px_rgba(16,185,129,0.25)]'
-                                                : isLast
-                                                  ? `${activeStyles.bg} ${activeStyles.ring} border-indigo-500/40`
-                                                  : 'bg-black/80 ring-white/15 border-transparent hover:ring-white/30'
+                                                ? 'bg-emerald-500/20 ring-emerald-500/80 border-emerald-500/50 shadow-[0_0_20px_rgba(16,185,129,0.25)] cursor-pointer'
+                                                : isCurrent
+                                                  ? (isLast
+                                                    ? `${activeStyles.bg} ${activeStyles.ring} border-cyan-400/60 shadow-[0_0_18px_rgba(34,211,238,0.2)] cursor-pointer`
+                                                    : 'bg-cyan-500/10 ring-cyan-400/70 border-cyan-500/40 shadow-[0_0_16px_rgba(34,211,238,0.18)] cursor-pointer')
+                                                  : 'bg-zinc-950/75 ring-white/5 border-white/5 opacity-60 cursor-not-allowed'
                                             }`}
                                           >
                                              <div className="flex items-center justify-between mb-1">
                                                 <div className={`w-4 h-4 rounded flex items-center justify-center text-[8px] font-black ${
-                                                  isDone ? 'bg-emerald-500 text-black' : 'bg-white/5 text-zinc-400'
+                                                  isDone ? 'bg-emerald-500 text-black' : isCurrent ? 'bg-cyan-400 text-black' : 'bg-white/5 text-zinc-500'
                                                 }`}>
-                                                  {isDone ? <CheckCircle2 className="w-3 h-3" /> : tIndex + 1}
+                                                  {isDone ? <CheckCircle2 className="w-3 h-3" /> : isLocked ? <Lock className="w-2.5 h-2.5" /> : tIndex + 1}
                                                 </div>
-                                                <span className={`text-[8px] font-bold uppercase ${isDone ? 'text-emerald-400' : isLast ? 'text-indigo-400' : 'text-zinc-500'}`}>
-                                                  {isFirst ? 'Entry' : isLast ? 'Peak' : 'Next'}
+                                                <span className={`text-[8px] font-bold uppercase ${
+                                                  isDone ? 'text-emerald-400' : isCurrent ? (isLast ? 'text-amber-300' : 'text-cyan-300') : 'text-zinc-500'
+                                                }`}>
+                                                  {isDone ? 'Paid' : isLocked ? 'Locked' : isFirst ? 'Entry' : isLast ? 'Peak' : 'Active'}
                                                 </span>
                                              </div>
                                              <div className="flex flex-col">
-                                                <span className={`text-xs font-mono font-black tabular-nums ${isDone ? 'text-emerald-300' : 'text-zinc-100'}`}>
-                                                  ${amount.toFixed(2)}
-                                                </span>
-                                                <span className={`text-[9px] font-mono tabular-nums ${isDone ? 'text-emerald-400/80' : 'text-zinc-500'}`}>
-                                                  +${(amount * payoutRate).toFixed(2)}
-                                                </span>
+                                                {isLocked ? (
+                                                  <>
+                                                    <span className="text-xs font-mono font-black tabular-nums text-zinc-500">
+                                                      $••••
+                                                    </span>
+                                                    <span className="text-[9px] font-mono tabular-nums text-zinc-600">
+                                                      Step {tIndex + 1} Locked
+                                                    </span>
+                                                  </>
+                                                ) : (
+                                                  <>
+                                                    <span className={`text-xs font-mono font-black tabular-nums ${isDone ? 'text-emerald-300' : 'text-zinc-100'}`}>
+                                                      ${amount.toFixed(2)}
+                                                    </span>
+                                                    <span className={`text-[9px] font-mono tabular-nums ${isDone ? 'text-emerald-400/80' : 'text-cyan-300/80'}`}>
+                                                      +${(amount * payoutRate).toFixed(2)}
+                                                    </span>
+                                                  </>
+                                                )}
                                              </div>
                                           </motion.button>
                                         );
@@ -967,10 +1012,9 @@ export const CompoundingPlans = () => {
                                       </a>
                                    </div>
 
-                                   {/* Phase Outcome Summary */}
+                                   {/* Phase Outcome Summary (Only revealed once all steps in phase are completed) */}
                                    {(() => {
-                                     const lastStepDone = completedSteps[`${activePlan.id}-${pIndex}-${trades.length - 1}`];
-                                     if (!lastStepDone) return null;
+                                     if (!isPhaseDone) return null;
 
                                      const lastAmount = trades[trades.length - 1];
                                      const finalVal = lastAmount * (1 + payoutRate);

@@ -600,7 +600,7 @@
     currency: 'USD',
     minStakeLimit: 1.0,
     selectedAsset: 'AUD/CHF OTC',
-    engineMode: 'ALADDIN_DP', // 'ALADDIN_DP' (Default) | 'ALADDIN_TIERED' | 'SNIPER_CORE'
+    engineMode: 'ALADDIN_DP', // 'ALADDIN_DP' (Default) | 'SNIPER_CORE' | 'PARADOX'
     selectedPreset: '14/2',
     scheduleViewMode: 'LIVE_LEDGER', // 'LIVE_LEDGER' | 'ALADDIN_DP' | 'STEP_RECOVERY'
     tradeActionMode: 'BUY_SELL', // 'BUY_SELL' | 'WIN_LOSS'
@@ -905,10 +905,11 @@
             ? { DEMO: st.tmState.profiles.DEMO || null, REAL: st.tmState.profiles.REAL || null }
             : { DEMO: null, REAL: null };
           const needsV8DpDefault = !st.tmState.dpDefaultMigratedV8;
+          const rawEngineMode = needsV8DpDefault ? 'ALADDIN_DP' : (st.tmState.engineMode || 'ALADDIN_DP');
           tmState = {
             ...tmState,
             ...st.tmState,
-            engineMode: needsV8DpDefault ? 'ALADDIN_DP' : (st.tmState.engineMode || 'ALADDIN_DP'),
+            engineMode: rawEngineMode === 'ALADDIN_TIERED' ? 'ALADDIN_DP' : rawEngineMode,
             dpDefaultMigratedV8: true,
             toggles: loadedToggles,
             profiles: loadedProfiles,
@@ -5886,7 +5887,7 @@
     const roiNum = data.startingBalance > 0 ? (data.profitOrLoss / data.startingBalance) * 100 : 0;
     const roiFormatted = `${roiNum >= 0 ? '+' : ''}${roiNum.toFixed(2)}%`;
     const cleanGoal = data.strategyGoal || `${tmState.tradesAllowed}T / ${tmState.winsNeeded}W`;
-    const cleanEngine = data.engineLabel || (tmState.engineMode === 'PARADOX' ? `Paradox ${chState.activeMode}` : 'Aladdin Tiered');
+    const cleanEngine = data.engineLabel || (tmState.engineMode === 'PARADOX' ? `Paradox ${chState.activeMode}` : tmState.engineMode === 'SNIPER_CORE' ? 'Core' : 'Trade Manager');
     const cleanHeroLabel = data.heroLabel || 'NET REAL-TIME PROFIT';
     const cleanSeedLabel = data.seedLabel || 'Starting Deposit';
 
@@ -6101,7 +6102,7 @@
       `Session: ${d.winsCount}W / ${d.lossesCount}L (${d.winRate}% Win Rate)`,
       `Ending Balance: $${Number(d.endingBalance).toFixed(2)}`,
       `Goal: ${d.strategyGoal || `${tmState.tradesAllowed}T / ${tmState.winsNeeded}W`}`,
-      `Engine: ${d.engineLabel || 'Aladdin Tiered'}`,
+      `Engine: ${d.engineLabel || 'Trade Manager'}`,
       `Account: ${d.accountType} (Verified)`,
       `Date: ${d.timestamp}`
     ].join('\n');
@@ -6277,7 +6278,7 @@
   }
 
   // -------------------------------------------------------------------------
-  // 7A. EXACT ALADDIN DP & TIERED TRADE ENGINE (2-30 Trades, ITM/OTM/ATM)
+  // 7A. EXACT ALADDIN DP TRADE ENGINE (2-30 Trades, ITM/OTM/ATM)
   // -------------------------------------------------------------------------
   const AladdinTradeEngine = {
     computeDPMatrix(totalTrades = 14, winsNeeded = 2, payoutPercent = 92) {
@@ -6346,67 +6347,6 @@
       return Math.max(minStake, rounded);
     },
 
-    getLiveNextStake({ initialCapital = 100, currentBalance = 100, totalTrades = 14, winsNeeded = 2, winsAchieved = 0, tradesDone = 0, payoutPercent = 92, baseStake = 1.10, minStake = 1.0, consecutiveLosses: consL = 0 }) {
-      const payout = Math.max(0.1, payoutPercent / 100);
-      const winsRemaining = Math.max(0, winsNeeded - winsAchieved);
-      const currentDrawdown = Math.max(0, initialCapital - currentBalance);
-      const targetProfit = Math.max(0.5, baseStake * winsNeeded * payout);
-      const targetCapital = initialCapital + targetProfit;
-
-      if (winsRemaining <= 0 || currentBalance >= targetCapital) {
-        return {
-          nextStake: Math.max(minStake, baseStake),
-          phase: 'GOAL_ACHIEVED',
-          drawdown: 0,
-          winsRemaining: 0,
-          tradesLeft: Math.max(0, totalTrades - tradesDone),
-          message: 'Session Target Won! Ready for next session.',
-          isBelowMin: false
-        };
-      }
-
-      let calculatedStake = baseStake;
-      let phase = 'PROFIT';
-      if (currentDrawdown > 0.001) {
-        if (winsRemaining === 1) {
-          phase = 'RECOVERY';
-          const remainingToTarget = targetCapital - currentBalance;
-          calculatedStake = remainingToTarget / payout;
-        } else {
-          phase = 'CUSHION';
-          if (consL === 1) {
-            calculatedStake = (currentDrawdown + 0.85) / payout;
-          } else if (consL === 2) {
-            calculatedStake = (currentDrawdown + 0.52) / payout;
-          } else {
-            const multiplier = 1 + (1 / (payout * 1.18));
-            calculatedStake = baseStake * Math.pow(multiplier, consL);
-          }
-        }
-      } else {
-        phase = 'PROFIT';
-        const netProfit = Math.max(0, currentBalance - initialCapital);
-        const profitNeeded = Math.max(0.2, targetProfit - netProfit);
-        calculatedStake = profitNeeded / (winsRemaining * payout);
-      }
-
-      const rawStake = Number(calculatedStake.toFixed(2));
-      let finalStake = Math.max(minStake, rawStake);
-      if (currentBalance >= minStake && finalStake > currentBalance) {
-        finalStake = Math.max(minStake, Number(currentBalance.toFixed(2)));
-      }
-      return {
-        nextStake: finalStake,
-        rawStake,
-        phase,
-        drawdown: Number(currentDrawdown.toFixed(2)),
-        winsRemaining,
-        tradesLeft: Math.max(0, totalTrades - tradesDone),
-        message: `Phase: ${phase} | Target: $${targetCapital.toFixed(2)} | Wins needed: ${winsRemaining}`,
-        isBelowMin: rawStake < minStake || currentBalance < minStake
-      };
-    },
-
     generateScheduleMatrix({ preset = '14/2', capital = 100, payoutPercent = 92, totalTrades, winsNeeded, minStake = 1.0 }) {
       const presets = {
         '6/1': { totalTrades: 6, winsNeeded: 1 },
@@ -6420,10 +6360,11 @@
       };
       const cfg = (totalTrades && winsNeeded) ? { totalTrades, winsNeeded } : (presets[preset] || presets['14/2']);
       const payout = Math.max(0.1, payoutPercent / 100);
-      const mat = this.computeDPMatrix(cfg.totalTrades, cfg.winsNeeded, payoutPercent);
       const schedule = [];
       let runningBalance = Math.max(minStake, Number(capital) || 100);
       let cumLoss = 0;
+
+      const mat = this.computeDPMatrix(cfg.totalTrades, cfg.winsNeeded, payoutPercent);
 
       for (let step = 1; step <= mat.maxT; step++) {
         const frac = mat.getFraction(step - 1, 0);
@@ -6701,22 +6642,98 @@
     if (typeof updateSignalUI === 'function') updateSignalUI();
   }
 
+  function getParadoxSequentialState(plan, completedMap) {
+    const map = completedMap || {};
+    const stepMap = {};
+    const phaseUnlocked = [];
+    const phaseDone = [];
+    let flatIndex = 0;
+    let broken = false;
+    let activePos = null;
+    let completedCount = 0;
+    const phases = (plan && Array.isArray(plan.phases)) ? plan.phases : [];
+
+    phases.forEach((ph, pIdx) => {
+      const trades = (ph && Array.isArray(ph.trades)) ? ph.trades : [];
+      let phHasUnlocked = false;
+      let phAllDone = trades.length > 0;
+      trades.forEach((_, tIdx) => {
+        const key = `${plan.id}-${pIdx}-${tIdx}`;
+        const rawDone = !!map[key];
+        let isDone = false;
+        let isCurrent = false;
+        if (!broken && rawDone) {
+          isDone = true;
+          completedCount++;
+        } else if (!broken && !rawDone) {
+          broken = true;
+          isCurrent = true;
+          activePos = { pIdx, tIdx, flatIndex };
+          phAllDone = false;
+        } else {
+          phAllDone = false;
+        }
+        const isUnlocked = isDone || isCurrent;
+        const isLocked = !isUnlocked;
+        if (isUnlocked) phHasUnlocked = true;
+        stepMap[`${pIdx}-${tIdx}`] = { flatIndex, pIdx, tIdx, key, isDone, isCurrent, isLocked, isUnlocked };
+        flatIndex++;
+      });
+      phaseUnlocked.push(pIdx === 0 || phHasUnlocked);
+      phaseDone.push(phAllDone);
+    });
+
+    return {
+      stepMap,
+      phaseUnlocked,
+      phaseDone,
+      activePos,
+      completedCount,
+      totalSteps: flatIndex,
+      isPlanComplete: flatIndex > 0 && activePos === null
+    };
+  }
+
+  function toggleParadoxStepSequential(plan, pIdx, tIdx) {
+    chState.completedSteps = chState.completedSteps || {};
+    const seq = getParadoxSequentialState(plan, chState.completedSteps);
+    const clicked = seq.stepMap[`${pIdx}-${tIdx}`];
+    if (!clicked || clicked.isLocked) {
+      return { changed: false, isUndo: false, seq };
+    }
+    const isUndo = clicked.isDone;
+    if (isUndo) {
+      Object.values(seq.stepMap).forEach(m => {
+        if (m.flatIndex >= clicked.flatIndex) delete chState.completedSteps[m.key];
+      });
+    } else {
+      Object.values(seq.stepMap).forEach(m => {
+        if (m.flatIndex <= clicked.flatIndex) chState.completedSteps[m.key] = true;
+        else delete chState.completedSteps[m.key];
+      });
+    }
+    const nextSeq = getParadoxSequentialState(plan, chState.completedSteps);
+    return { changed: true, isUndo, seq: nextSeq };
+  }
+
   function getLiveParadoxContext() {
     const mode = ['111', '222', '333', '444'].includes(chState.activeMode) ? chState.activeMode : '333';
     const cfg = getParadoxModeConfig(mode);
     const { activePlan } = getActiveChallengePlan(mode);
     const phases = (activePlan && activePlan.phases) ? activePlan.phases : [{ title: 'Phase 1', trades: [1.11] }];
-    const rawIdx = (chState.activePhaseByPlan && typeof chState.activePhaseByPlan[activePlan.id] === 'number')
-      ? chState.activePhaseByPlan[activePlan.id]
-      : 0;
-    const pIdx = Math.max(0, Math.min(phases.length - 1, rawIdx));
+    const seq = getParadoxSequentialState(activePlan, chState.completedSteps);
+    const pIdx = seq.activePos
+      ? seq.activePos.pIdx
+      : Math.max(0, phases.length - 1);
+    if (chState.activePhaseByPlan && activePlan) {
+      chState.activePhaseByPlan[activePlan.id] = pIdx;
+    }
     const phase = phases[pIdx] || phases[0];
     const trades = (phase && Array.isArray(phase.trades) && phase.trades.length > 0) ? phase.trades : [1.11];
     const totalSteps = trades.length;
-    const doneInPhase = trades.filter((_, ti) => !!(chState.completedSteps && chState.completedSteps[`${activePlan.id}-${pIdx}-${ti}`])).length;
-    const firstIncIdx = trades.findIndex((_, ti) => !(chState.completedSteps && chState.completedSteps[`${activePlan.id}-${pIdx}-${ti}`]));
-    const isPhaseComplete = firstIncIdx === -1;
-    const stepIdx = isPhaseComplete ? Math.max(0, totalSteps - 1) : firstIncIdx;
+    const doneInPhase = trades.filter((_, ti) => !!(seq.stepMap[`${pIdx}-${ti}`] && seq.stepMap[`${pIdx}-${ti}`].isDone)).length;
+    const isPhaseComplete = !!seq.phaseDone[pIdx];
+    const stepIdx = seq.activePos && seq.activePos.pIdx === pIdx ? seq.activePos.tIdx : Math.max(0, totalSteps - 1);
     const firstStake = Number((trades[0] || 1.11).toFixed(2));
     const nextStake = Number((trades[stepIdx] || firstStake).toFixed(2));
     const payoutDec = Math.max(0.1, Math.min(1.0, Number(chState.payoutRate) || 0.92));
@@ -6728,6 +6745,7 @@
       mode,
       cfg,
       plan: activePlan,
+      seq,
       pIdx,
       phase,
       trades,
@@ -6773,6 +6791,7 @@
     const isDPMode = tmState.engineMode === 'ALADDIN_DP';
     const isParadoxEngine = tmState.engineMode === 'PARADOX';
     const paradoxCtx = getLiveParadoxContext();
+
     const dpFirstRaw = dpMatrix.firstFraction * startBal;
     const dpWinProfit = Number((startBal * dpMatrix.accountGainFraction * reinvestRatio).toFixed(2));
     const dpCapitalGoal = Number((startBal + dpWinProfit).toFixed(2));
@@ -6822,7 +6841,9 @@
     const stopLossTarget = isParadoxEngine
       ? Number(Math.max(0, startBal - paradoxCtx.firstStake).toFixed(2))
       : Number(Math.max(0, startBal * (1 - stopLossPct / 100)).toFixed(2));
-    const maxLossLimit = isParadoxEngine ? 1 : Math.max(1, tmState.tradesAllowed - (tmState.winsNeeded - 1));
+    const maxLossLimit = isParadoxEngine
+      ? 1
+      : Math.max(1, tmState.tradesAllowed - (tmState.winsNeeded - 1));
 
     const activeTrades = tmState.sessionTrades.filter(t => t.result !== 'ATM');
     const currentStep = isParadoxEngine ? (paradoxCtx.stepIdx + 1) : (activeTrades.length + 1);
@@ -6841,21 +6862,6 @@
       if (activeTrades[i].result === 'LOSS') consL++;
       else break;
     }
-
-    const aladdinLiveStake = tmState.sessionActive
-      ? AladdinTradeEngine.getLiveNextStake({
-          initialCapital: startBal,
-          currentBalance: curBal,
-          totalTrades: tmState.tradesAllowed,
-          winsNeeded: tmState.winsNeeded,
-          winsAchieved: winsCount,
-          tradesDone: activeTrades.length,
-          payoutPercent: tmState.payoutRate,
-          baseStake: planMetrics.firstStake || 1.10,
-          minStake: minTradeUnit,
-          consecutiveLosses: consL
-        })
-      : { nextStake: 0, rawStake: 0, phase: 'PROFIT', drawdown: 0, winsRemaining: winsLeft, tradesLeft: tradesRemaining, message: 'Session Inactive', isBelowMin: false };
 
     const dpStakeInfo = tmState.sessionActive
       ? AladdinTradeEngine.calculateDPStake({
@@ -6885,7 +6891,7 @@
       totalTrades: tmState.tradesAllowed,
       winsNeeded: tmState.winsNeeded,
       payoutPercent: tmState.payoutRate,
-      baseStake: planMetrics.firstStake || 1.10,
+      baseStake: planMetrics.firstStake,
       minStake: minTradeUnit
     });
 
@@ -6894,14 +6900,14 @@
     let dynamicPhase = 'STAGE_1_BASE';
     let nextStakeCalc;
     const isSLHitNow = stopLossPct > 0 && curBal <= stopLossTarget && activeTrades.length > 0;
-    const isMaxLossNow = lossesCount >= maxLossLimit || winsLeft > tradesRemaining;
+    const isMaxLossNow = lossesCount > maxLossLimit || winsLeft > tradesRemaining;
 
     if (!tmState.sessionActive) {
       dynamicPhase = tmState.lastEndReason === 'STOP_LOSS' || tmState.lastEndReason === 'MAX_LOSS' ? 'STOP_LOSS_HIT' : 'GOAL_ACHIEVED';
       nextStakeCalc = {
         stake: planMetrics.firstStake || minTradeUnit,
         rawStake: isParadoxEngine ? paradoxCtx.firstStake : dpFirstRaw,
-        isBelowMin: isParadoxEngine ? (paradoxCtx.firstStake < minTradeUnit) : (isDPMode ? dpFirstRaw < minTradeUnit : false),
+        isBelowMin: isParadoxEngine ? (paradoxCtx.firstStake < minTradeUnit) : (isDPMode ? dpFirstRaw < minTradeUnit : planMetrics.firstStake < minTradeUnit),
         isTargetHit: tmState.lastEndReason === 'TARGET',
         reason: tmState.lastEndReason === 'STOP_LOSS' ? (isParadoxEngine ? 'Paradox OTM Reset' : 'Stop Loss Hit') : tmState.lastEndReason === 'MAX_LOSS' ? 'Max Loss Limit Hit' : 'Session Ended',
         phase: dynamicPhase
@@ -6946,17 +6952,6 @@
             : `Trade Manager Step ${currentStep}/${tmState.tradesAllowed} · ${winsLeft}W needed`,
           phase: dynamicPhase
         };
-      } else if (tmState.engineMode === 'ALADDIN_TIERED') {
-        const s = aladdinLiveStake.nextStake;
-        const isBelow = aladdinLiveStake.isBelowMin;
-        nextStakeCalc = {
-          stake: s,
-          rawStake: aladdinLiveStake.rawStake || s,
-          isBelowMin: isBelow,
-          isTargetHit: false,
-          reason: isBelow ? `Below ${curInfo.symbol}${minTradeUnit.toFixed(2)} minimum.` : aladdinLiveStake.message,
-          phase: dynamicPhase
-        };
       } else {
         const classic = calculateCoreNextStake(
           startBal,
@@ -6984,9 +6979,7 @@
     let whatIfLossStake = 0;
     if (isParadoxEngine) {
       if (tmState.sessionActive && !paradoxCtx.isPhaseComplete) {
-        whatIfWinStake = paradoxCtx.stepIdx + 1 < paradoxCtx.totalSteps
-          ? Number((paradoxCtx.trades[paradoxCtx.stepIdx + 1] || 0).toFixed(2))
-          : 0;
+        whatIfWinStake = 0; // Upcoming Paradox step stays locked until current step completes
         whatIfLossStake = paradoxCtx.firstStake;
       }
     } else if (tmState.sessionActive && winsLeft > 0 && tradesRemaining > 0) {
@@ -7005,7 +6998,7 @@
         });
       }
       const simBalL = Math.max(0, cycleBal - nextStake);
-      if (lossesCount + 1 >= maxLossLimit || activeTrades.length + 1 >= tmState.tradesAllowed || (stopLossPct > 0 && simBalL <= stopLossTarget)) {
+      if (lossesCount + 1 > maxLossLimit || (winsLeft > Math.max(0, tradesRemaining - 1)) || activeTrades.length + 1 >= tmState.tradesAllowed || (stopLossPct > 0 && simBalL <= stopLossTarget)) {
         whatIfLossStake = 0;
       } else {
         whatIfLossStake = AladdinTradeEngine.calculateDPStake({
@@ -7020,7 +7013,7 @@
       }
     }
 
-    // Live 2-30 Ledger Rows (Recorded ITM/OTM/ATM + Remaining Projected Steps)
+    // Live 2-30 Ledger Rows (Recorded ITM/OTM/ATM + Active + Locked Upcoming Steps)
     const liveLedgerRows = [];
     tmState.sessionTrades.forEach((tr) => {
       liveLedgerRows.push({
@@ -7037,37 +7030,55 @@
     if (isParadoxEngine && tmState.sessionActive && !paradoxCtx.isPhaseComplete) {
       let simPxBal = curBal;
       for (let idx = paradoxCtx.stepIdx; idx < paradoxCtx.totalSteps; idx++) {
-        const stAmt = Number((paradoxCtx.trades[idx] || paradoxCtx.firstStake).toFixed(2));
-        const estRet = Number((stAmt * (1 + payRatio)).toFixed(2));
         const isCurrent = idx === paradoxCtx.stepIdx;
-        simPxBal = Number((simPxBal + stAmt * payRatio).toFixed(2));
-        liveLedgerRows.push({
-          stepLabel: `P${paradoxCtx.pIdx + 1}·${idx + 1}`,
-          step: idx + 1,
-          result: isCurrent ? 'NEXT' : '-',
-          stake: stAmt,
-          returnAmt: estRet,
-          balanceAfter: simPxBal,
-          isRecorded: false,
-          isCurrent
-        });
+        if (isCurrent) {
+          const stAmt = Number((paradoxCtx.trades[idx] || paradoxCtx.firstStake).toFixed(2));
+          const estRet = Number((stAmt * (1 + payRatio)).toFixed(2));
+          simPxBal = Number((simPxBal + stAmt * payRatio).toFixed(2));
+          liveLedgerRows.push({
+            stepLabel: `P${paradoxCtx.pIdx + 1}·${idx + 1}`,
+            step: idx + 1,
+            result: 'NEXT',
+            stake: stAmt,
+            returnAmt: estRet,
+            balanceAfter: simPxBal,
+            isRecorded: false,
+            isCurrent: true,
+            isLocked: false
+          });
+        } else {
+          liveLedgerRows.push({
+            stepLabel: `P${paradoxCtx.pIdx + 1}·${idx + 1}`,
+            step: idx + 1,
+            result: 'LOCKED',
+            stake: 0,
+            returnAmt: 0,
+            balanceAfter: 0,
+            isRecorded: false,
+            isCurrent: false,
+            isLocked: true
+          });
+        }
       }
     } else if (!isParadoxEngine && tmState.sessionActive && winsLeft > 0 && tradesRemaining > 0) {
       let simBal = cycleBal;
       let simT = activeTrades.length;
       for (let stepNum = currentStep; stepNum <= tmState.tradesAllowed; stepNum++) {
         const isCurrent = stepNum === currentStep;
-        const projInfo = AladdinTradeEngine.calculateDPStake({
-          totalTrades: tmState.tradesAllowed,
-          winsNeeded: tmState.winsNeeded,
-          payoutPercent: tmState.payoutRate,
-          currentBalance: simBal,
-          tradesDone: simT,
-          winsAchieved: winsCount,
-          minStake: minTradeUnit,
-          returnRaw: true
-        });
-        const stAmt = isCurrent ? nextStake : Math.min(simBal, projInfo.stake);
+        let projStake = nextStake;
+        if (!isCurrent) {
+          projStake = AladdinTradeEngine.calculateDPStake({
+            totalTrades: tmState.tradesAllowed,
+            winsNeeded: tmState.winsNeeded,
+            payoutPercent: tmState.payoutRate,
+            currentBalance: simBal,
+            tradesDone: simT,
+            winsAchieved: winsCount,
+            minStake: minTradeUnit,
+            returnRaw: true
+          }).stake;
+        }
+        const stAmt = isCurrent ? nextStake : Math.min(simBal, projStake);
         const estRetIfWin = Number((stAmt * (1 + payRatio)).toFixed(2));
         liveLedgerRows.push({
           stepLabel: String(stepNum),
@@ -7079,25 +7090,27 @@
           isRecorded: false,
           isCurrent
         });
-        simBal = Math.max(0, simBal - stAmt);
+        simBal = Math.max(0, Number((simBal - stAmt).toFixed(2)));
         simT += 1;
         if ((tmState.winsNeeded - winsCount) > (tmState.tradesAllowed - simT)) break;
+        if (stopLossPct > 0 && simBal <= stopLossTarget) break;
       }
     }
 
-    // Daily Goals Estimator (Exact Sheet L13:M18 formulas)
+    // Daily Goals Estimator (Exact Sheet DP)
     const todayStr = new Date().toISOString().slice(0, 10);
     const todaySessions = tmState.sessionLogs.filter(s => s.dayString === todayStr);
     const todayProfit = Number(todaySessions.reduce((a, s) => a + (Number(s.profitOrLoss) || 0), 0).toFixed(2));
     const goalRawVal = Math.max(0.01, Number(tmState.dailyGoalTarget) || 2.0);
     const goalFmt = tmState.dailyGoalFormat === '%' ? '%' : '$';
     const perSessionProfit = Math.max(0.01, planMetrics.targetProfit);
-    const perSessionGainFrac = Math.max(0.00001, dpMatrix.accountGainFraction);
+    const activeGainFrac = Math.max(0.00001, dpMatrix.accountGainFraction);
+    const activeGainPctPerSess = dpMatrix.accountGainPercent;
     const sessionsRequired = goalFmt === '$'
       ? Math.max(1, Math.ceil(goalRawVal / perSessionProfit))
-      : Math.max(1, Math.ceil((goalRawVal / 100) / perSessionGainFrac));
-    const dailyAccountGainPct = Number((dpMatrix.accountGainPercent * sessionsRequired).toFixed(2));
-    const dailyProjectedCapital = Number((startBal * (1 + dpMatrix.accountGainFraction * sessionsRequired)).toFixed(2));
+      : Math.max(1, Math.ceil((goalRawVal / 100) / activeGainFrac));
+    const dailyAccountGainPct = Number((activeGainPctPerSess * sessionsRequired).toFixed(2));
+    const dailyProjectedCapital = Number((startBal * (1 + activeGainFrac * sessionsRequired)).toFixed(2));
     const dailyGoalDollarTarget = goalFmt === '$' ? goalRawVal : Number((startBal * (goalRawVal / 100)).toFixed(2));
     const todayDoneCount = Math.max(todaySessions.length, tmState.sessionCounter || 0);
     const dailyGoalReached = (todaySessions.length >= sessionsRequired) || (todayProfit >= dailyGoalDollarTarget && todaySessions.length > 0);
@@ -7149,7 +7162,6 @@
       tradesRemaining,
       currentPL,
       consecutiveLosses: consL,
-      aladdinLiveStake,
       aladdinDPStake,
       aladdinScheduleMatrix,
       capitalRequiredInfo,
@@ -7411,11 +7423,13 @@
 
     if (tmState.engineMode === 'PARADOX') {
       const px = getLiveParadoxContext();
-      const pxPref = `${px.plan.id}-${px.pIdx}-`;
-      Object.keys(chState.completedSteps).forEach(k => {
-        if (k.startsWith(pxPref)) delete chState.completedSteps[k];
-      });
-      if (chState.lastLossMarkers) delete chState.lastLossMarkers[`${px.plan.id}-${px.pIdx}`];
+      for (let phNum = px.pIdx; phNum < px.plan.phases.length; phNum++) {
+        const pxPref = `${px.plan.id}-${phNum}-`;
+        Object.keys(chState.completedSteps).forEach(k => {
+          if (k.startsWith(pxPref)) delete chState.completedSteps[k];
+        });
+        if (chState.lastLossMarkers) delete chState.lastLossMarkers[`${px.plan.id}-${phNum}`];
+      }
     }
 
     const nextS = getTMComputed().nextStake;
@@ -7919,25 +7933,25 @@
   // 7D. UNIFIED PARADOX MATRIX PLANS (111 / 222 / 333 / 444 + AUTO-ADVISOR)
   // -------------------------------------------------------------------------
   const PLANS_111 = [
-    { id: 'plan-111-1', seed: 1.11, title: 'Micro 10×1', subtitle: 'Start: $1.11 - 92% Ratio (10×1)', theme: 'cyan', minCapital: 15, withdrawalRule: 'Lock 30% Profit Every Phase · Strict P1 Reset', dailyTarget: '10 Sniper Shots -> ~$228' },
-    { id: 'plan-111-2', seed: 2.11, title: 'Mini 10×1', subtitle: 'Start: $2.11 - 92% Ratio (10×1)', theme: 'purple', minCapital: 30, withdrawalRule: 'Lock 30% Profit Every Phase · Strict P1 Reset', dailyTarget: '10 Sniper Shots -> ~$434' },
-    { id: 'plan-111-5', seed: 5.11, title: 'Starter 10×1', subtitle: 'Start: $5.11 - 92% Ratio (10×1)', theme: 'emerald', minCapital: 75, withdrawalRule: 'Lock 30% Profit Every Phase · Strict P1 Reset', dailyTarget: '10 Sniper Shots -> ~$1,051' },
-    { id: 'plan-111-10', seed: 10.11, title: 'Builder 10×1', subtitle: 'Start: $10.11 - 92% Ratio (10×1)', theme: 'cyan', minCapital: 150, withdrawalRule: 'Lock 30% Profit Every Phase · Strict P1 Reset', dailyTarget: '10 Sniper Shots -> ~$2,079' },
-    { id: 'plan-111-20', seed: 20.11, title: 'Pro 10×1', subtitle: 'Start: $20.11 - 92% Ratio (10×1)', theme: 'purple', minCapital: 300, withdrawalRule: 'Lock 30% Profit Every Phase · Strict P1 Reset', dailyTarget: '10 Sniper Shots -> ~$4,135' },
-    { id: 'plan-111-50', seed: 50.11, title: 'Elite 10×1', subtitle: 'Start: $50.11 - 92% Ratio (10×1)', theme: 'emerald', minCapital: 750, withdrawalRule: 'Lock 30% Profit Every Phase · Strict P1 Reset', dailyTarget: '10 Sniper Shots -> ~$10,302' },
-    { id: 'plan-111-100', seed: 100.11, title: 'Master 10×1', subtitle: 'Start: $100.11 - 92% Ratio (10×1)', theme: 'amber', minCapital: 1500, withdrawalRule: 'Lock 30% Profit Every Phase · Strict P1 Reset', dailyTarget: '10 Sniper Shots -> ~$20,582' },
-    { id: 'plan-111-500', seed: 500.11, title: 'Zenith 10×1', subtitle: 'Start: $500.11 - 92% Ratio (10×1)', theme: 'cyan', minCapital: 7500, withdrawalRule: 'Lock 30% Profit Every Phase · Strict P1 Reset', dailyTarget: '10 Sniper Shots -> ~$102,821' }
+    { id: 'plan-111-1', seed: 1.11, title: 'Micro 10×1', subtitle: 'Start: $1.11 - 92% Ratio (10×1)', theme: 'cyan', minCapital: 15, withdrawalRule: 'Lock 30% Profit Every Phase · Strict P1 Reset', dailyTarget: 'Start: $1.11 · 10×1 Sequential' },
+    { id: 'plan-111-2', seed: 2.11, title: 'Mini 10×1', subtitle: 'Start: $2.11 - 92% Ratio (10×1)', theme: 'purple', minCapital: 30, withdrawalRule: 'Lock 30% Profit Every Phase · Strict P1 Reset', dailyTarget: 'Start: $2.11 · 10×1 Sequential' },
+    { id: 'plan-111-5', seed: 5.11, title: 'Starter 10×1', subtitle: 'Start: $5.11 - 92% Ratio (10×1)', theme: 'emerald', minCapital: 75, withdrawalRule: 'Lock 30% Profit Every Phase · Strict P1 Reset', dailyTarget: 'Start: $5.11 · 10×1 Sequential' },
+    { id: 'plan-111-10', seed: 10.11, title: 'Builder 10×1', subtitle: 'Start: $10.11 - 92% Ratio (10×1)', theme: 'cyan', minCapital: 150, withdrawalRule: 'Lock 30% Profit Every Phase · Strict P1 Reset', dailyTarget: 'Start: $10.11 · 10×1 Sequential' },
+    { id: 'plan-111-20', seed: 20.11, title: 'Pro 10×1', subtitle: 'Start: $20.11 - 92% Ratio (10×1)', theme: 'purple', minCapital: 300, withdrawalRule: 'Lock 30% Profit Every Phase · Strict P1 Reset', dailyTarget: 'Start: $20.11 · 10×1 Sequential' },
+    { id: 'plan-111-50', seed: 50.11, title: 'Elite 10×1', subtitle: 'Start: $50.11 - 92% Ratio (10×1)', theme: 'emerald', minCapital: 750, withdrawalRule: 'Lock 30% Profit Every Phase · Strict P1 Reset', dailyTarget: 'Start: $50.11 · 10×1 Sequential' },
+    { id: 'plan-111-100', seed: 100.11, title: 'Master 10×1', subtitle: 'Start: $100.11 - 92% Ratio (10×1)', theme: 'amber', minCapital: 1500, withdrawalRule: 'Lock 30% Profit Every Phase · Strict P1 Reset', dailyTarget: 'Start: $100.11 · 10×1 Sequential' },
+    { id: 'plan-111-500', seed: 500.11, title: 'Zenith 10×1', subtitle: 'Start: $500.11 - 92% Ratio (10×1)', theme: 'cyan', minCapital: 7500, withdrawalRule: 'Lock 30% Profit Every Phase · Strict P1 Reset', dailyTarget: 'Start: $500.11 · 10×1 Sequential' }
   ];
 
   const PLANS_222 = [
-    { id: 'plan-222-1', seed: 1.11, title: 'Micro 6×2', subtitle: 'Start: $1.11 - 92% Ratio (6×2)', theme: 'cyan', minCapital: 18, withdrawalRule: 'Lock 40% Return Every Phase · Strict P1 Reset', dailyTarget: '6 Phases (12T) -> ~$287' },
-    { id: 'plan-222-2', seed: 2.11, title: 'Mini 6×2', subtitle: 'Start: $2.11 - 92% Ratio (6×2)', theme: 'purple', minCapital: 35, withdrawalRule: 'Lock 40% Return Every Phase · Strict P1 Reset', dailyTarget: '6 Phases (12T) -> ~$545' },
-    { id: 'plan-222-5', seed: 5.11, title: 'Starter 6×2', subtitle: 'Start: $5.11 - 92% Ratio (6×2)', theme: 'emerald', minCapital: 85, withdrawalRule: 'Lock 40% Return Every Phase · Strict P1 Reset', dailyTarget: '6 Phases (12T) -> ~$1,320' },
-    { id: 'plan-222-10', seed: 10.11, title: 'Builder 6×2', subtitle: 'Start: $10.11 - 92% Ratio (6×2)', theme: 'cyan', minCapital: 170, withdrawalRule: 'Lock 40% Return Every Phase · Strict P1 Reset', dailyTarget: '6 Phases (12T) -> ~$2,612' },
-    { id: 'plan-222-20', seed: 20.11, title: 'Pro 6×2', subtitle: 'Start: $20.11 - 92% Ratio (6×2)', theme: 'purple', minCapital: 350, withdrawalRule: 'Lock 40% Return Every Phase · Strict P1 Reset', dailyTarget: '6 Phases (12T) -> ~$5,195' },
-    { id: 'plan-222-50', seed: 50.11, title: 'Elite 6×2', subtitle: 'Start: $50.11 - 92% Ratio (6×2)', theme: 'emerald', minCapital: 850, withdrawalRule: 'Lock 40% Return Every Phase · Strict P1 Reset', dailyTarget: '6 Phases (12T) -> ~$12,946' },
-    { id: 'plan-222-100', seed: 100.11, title: 'Master 6×2', subtitle: 'Start: $100.11 - 92% Ratio (6×2)', theme: 'amber', minCapital: 1700, withdrawalRule: 'Lock 40% Return Every Phase · Strict P1 Reset', dailyTarget: '6 Phases (12T) -> ~$25,863' },
-    { id: 'plan-222-500', seed: 500.11, title: 'Zenith 6×2', subtitle: 'Start: $500.11 - 92% Ratio (6×2)', theme: 'cyan', minCapital: 8500, withdrawalRule: 'Lock 40% Return Every Phase · Strict P1 Reset', dailyTarget: '6 Phases (12T) -> ~$129,203' }
+    { id: 'plan-222-1', seed: 1.11, title: 'Micro 6×2', subtitle: 'Start: $1.11 - 92% Ratio (6×2)', theme: 'cyan', minCapital: 18, withdrawalRule: 'Lock 40% Return Every Phase · Strict P1 Reset', dailyTarget: 'Start: $1.11 · 6×2 Sequential' },
+    { id: 'plan-222-2', seed: 2.11, title: 'Mini 6×2', subtitle: 'Start: $2.11 - 92% Ratio (6×2)', theme: 'purple', minCapital: 35, withdrawalRule: 'Lock 40% Return Every Phase · Strict P1 Reset', dailyTarget: 'Start: $2.11 · 6×2 Sequential' },
+    { id: 'plan-222-5', seed: 5.11, title: 'Starter 6×2', subtitle: 'Start: $5.11 - 92% Ratio (6×2)', theme: 'emerald', minCapital: 85, withdrawalRule: 'Lock 40% Return Every Phase · Strict P1 Reset', dailyTarget: 'Start: $5.11 · 6×2 Sequential' },
+    { id: 'plan-222-10', seed: 10.11, title: 'Builder 6×2', subtitle: 'Start: $10.11 - 92% Ratio (6×2)', theme: 'cyan', minCapital: 170, withdrawalRule: 'Lock 40% Return Every Phase · Strict P1 Reset', dailyTarget: 'Start: $10.11 · 6×2 Sequential' },
+    { id: 'plan-222-20', seed: 20.11, title: 'Pro 6×2', subtitle: 'Start: $20.11 - 92% Ratio (6×2)', theme: 'purple', minCapital: 350, withdrawalRule: 'Lock 40% Return Every Phase · Strict P1 Reset', dailyTarget: 'Start: $20.11 · 6×2 Sequential' },
+    { id: 'plan-222-50', seed: 50.11, title: 'Elite 6×2', subtitle: 'Start: $50.11 - 92% Ratio (6×2)', theme: 'emerald', minCapital: 850, withdrawalRule: 'Lock 40% Return Every Phase · Strict P1 Reset', dailyTarget: 'Start: $50.11 · 6×2 Sequential' },
+    { id: 'plan-222-100', seed: 100.11, title: 'Master 6×2', subtitle: 'Start: $100.11 - 92% Ratio (6×2)', theme: 'amber', minCapital: 1700, withdrawalRule: 'Lock 40% Return Every Phase · Strict P1 Reset', dailyTarget: 'Start: $100.11 · 6×2 Sequential' },
+    { id: 'plan-222-500', seed: 500.11, title: 'Zenith 6×2', subtitle: 'Start: $500.11 - 92% Ratio (6×2)', theme: 'cyan', minCapital: 8500, withdrawalRule: 'Lock 40% Return Every Phase · Strict P1 Reset', dailyTarget: 'Start: $500.11 · 6×2 Sequential' }
   ];
 
   const PLANS_333 = [
@@ -8087,6 +8101,7 @@
   }
 
   function getChallengeStats(activePlan) {
+    const seq = getParadoxSequentialState(activePlan, chState.completedSteps);
     let totalProfit = 0;
     let completedCount = 0;
     let totalStaked = 0;
@@ -8094,12 +8109,11 @@
 
     activePlan.phases.forEach((phase, pIdx) => {
       const phaseTrades = phase.trades || [];
-      const lastStepKey = `${activePlan.id}-${pIdx}-${phaseTrades.length - 1}`;
-      const isPhaseFinished = !!chState.completedSteps[lastStepKey];
+      const isPhaseFinished = !!seq.phaseDone[pIdx];
 
       phaseTrades.forEach((amt, tIdx) => {
-        const key = `${activePlan.id}-${pIdx}-${tIdx}`;
-        if (chState.completedSteps[key]) {
+        const meta = seq.stepMap[`${pIdx}-${tIdx}`];
+        if (meta && meta.isDone) {
           totalProfit += amt * chState.payoutRate;
           totalStaked += amt;
           completedCount++;
@@ -8123,6 +8137,7 @@
 
   function openParadoxShareModal(phaseIdx = null) {
     const { activePlan } = getActiveChallengePlan();
+    const seq = getParadoxSequentialState(activePlan, chState.completedSteps);
     const st = getChallengeStats(activePlan);
     const totalVault = Number(((st.totalLockedProfit || 0) + (chState.vaultedTotal || 0)).toFixed(2));
     const payPct = Math.round((chState.payoutRate || 0.92) * 100);
@@ -8132,31 +8147,32 @@
     if (typeof phaseIdx === 'number' && activePlan.phases[phaseIdx]) {
       const ph = activePlan.phases[phaseIdx];
       const nextPh = activePlan.phases[phaseIdx + 1];
-      const phDone = ph.trades.filter((_, ti) => !!chState.completedSteps[`${activePlan.id}-${phaseIdx}-${ti}`]).length;
+      const isPhUnlocked = !!seq.phaseUnlocked[phaseIdx];
+      const isPhDone = !!seq.phaseDone[phaseIdx];
+      const phDone = ph.trades.filter((_, ti) => !!(seq.stepMap[`${phaseIdx}-${ti}`] && seq.stepMap[`${phaseIdx}-${ti}`].isDone)).length;
       const phTot = ph.trades.length;
-      const phStart = ph.trades[0] || seedAmt;
+      const phStart = isPhUnlocked ? (ph.trades[0] || seedAmt) : 0;
       const finalRet = (ph.trades[phTot - 1] || phStart) * (1 + chState.payoutRate);
       const earnedProfit = ph.trades.reduce((acc, amt, ti) => (
-        chState.completedSteps[`${activePlan.id}-${phaseIdx}-${ti}`] ? acc + amt * chState.payoutRate : acc
+        (seq.stepMap[`${phaseIdx}-${ti}`] && seq.stepMap[`${phaseIdx}-${ti}`].isDone) ? acc + amt * chState.payoutRate : acc
       ), 0);
-      const dispProfit = phDone > 0 ? earnedProfit : (finalRet - phStart);
-      const phLocked = nextPh ? Math.max(0, finalRet - nextPh.start) : Math.max(0, finalRet - phStart);
+      const phLocked = isPhDone ? (nextPh ? Math.max(0, finalRet - nextPh.start) : Math.max(0, finalRet - phStart)) : 0;
       openPnLShareModal({
         title: `Paradox ${chState.activeMode} · ${activePlan.title} (${ph.title})`,
         shareHeadline: `ALADDINSNIPER PARADOX ${chState.activeMode} · PHASE ${phaseIdx + 1} REPORT`,
-        heroLabel: phDone === phTot ? 'PHASE PROFIT SECURED' : (phDone > 0 ? 'LIVE PHASE PROFIT' : 'PROJECTED PHASE GAIN'),
+        heroLabel: isPhDone ? 'PHASE PROFIT SECURED' : (phDone > 0 ? 'LIVE PHASE PROFIT' : isPhUnlocked ? 'PHASE IN PROGRESS' : 'PHASE LOCKED'),
         seedLabel: 'Phase Start Seed',
         engineLabel: `Paradox ${chState.activeMode}`,
-        profitOrLoss: Number(dispProfit.toFixed(2)),
+        profitOrLoss: Number(earnedProfit.toFixed(2)),
         startingBalance: Number(phStart.toFixed(2)),
-        endingBalance: Number((phDone > 0 ? phStart + dispProfit : finalRet).toFixed(2)),
+        endingBalance: Number((phStart + earnedProfit).toFixed(2)),
         vaultedAmount: Number(phLocked.toFixed(2)),
-        winsCount: phDone > 0 ? phDone : phTot,
+        winsCount: phDone,
         lossesCount: 0,
-        tradesCount: phDone > 0 ? phDone : phTot,
+        tradesCount: phDone,
         winRate: 100,
         payoutRate: payPct,
-        strategyGoal: `P${phaseIdx + 1}/${activePlan.phases.length} (${phDone}/${phTot}T · Lock $${phLocked.toFixed(2)})`,
+        strategyGoal: `P${phaseIdx + 1}/${activePlan.phases.length} (${phDone}/${phTot}T${isPhDone ? ` · Lock $${phLocked.toFixed(2)}` : ''})`,
         accountType: poAccountType,
         asset: poAsset || tmState.selectedAsset,
         timestamp: nowLabel
@@ -8166,25 +8182,23 @@
 
     const totalSteps = activePlan.phases.reduce((a, p) => a + p.trades.length, 0);
     const doneSteps = st.completedCount;
-    const lastPh = activePlan.phases[activePlan.phases.length - 1];
-    const targetTopRet = lastPh ? (lastPh.trades[lastPh.trades.length - 1] * (1 + chState.payoutRate)) : seedAmt;
     const planCycles = (chState.cyclesByPlan && chState.cyclesByPlan[activePlan.id]) || 0;
-    const dispPnL = doneSteps > 0 ? st.totalProfit : Math.max(0, targetTopRet - seedAmt);
-    const dispEnd = doneSteps > 0 ? (seedAmt + st.totalProfit + totalVault) : targetTopRet;
+    const dispPnL = doneSteps > 0 ? st.totalProfit : 0;
+    const dispEnd = doneSteps > 0 ? (seedAmt + st.totalProfit + totalVault) : seedAmt;
 
     openPnLShareModal({
       title: `Paradox ${chState.activeMode} · ${activePlan.title}`,
       shareHeadline: `ALADDINSNIPER PARADOX ${chState.activeMode} MASTER REPORT`,
-      heroLabel: doneSteps > 0 ? 'PARADOX EARNED PROFIT' : 'PROJECTED FULL CYCLE GAIN',
+      heroLabel: doneSteps > 0 ? 'PARADOX EARNED PROFIT' : 'STEP 1 ACTIVE · SEQUENTIAL LOCK',
       seedLabel: 'Phase 1 Seed',
       engineLabel: `Paradox ${chState.activeMode} (${activePlan.phases.length}×${activePlan.phases[0].trades.length})`,
       profitOrLoss: Number(dispPnL.toFixed(2)),
       startingBalance: Number(seedAmt.toFixed(2)),
       endingBalance: Number(dispEnd.toFixed(2)),
       vaultedAmount: totalVault,
-      winsCount: doneSteps > 0 ? doneSteps : totalSteps,
+      winsCount: doneSteps,
       lossesCount: 0,
-      tradesCount: doneSteps > 0 ? doneSteps : totalSteps,
+      tradesCount: doneSteps,
       winRate: 100,
       payoutRate: payPct,
       strategyGoal: `${doneSteps}/${totalSteps}T · Cycles ×${planCycles}`,
@@ -8328,7 +8342,8 @@
     const payPct = Math.round((chState.payoutRate || 0.92) * 100);
     const stepsPerPhase = activePlan.phases[0] ? activePlan.phases[0].trades.length : 1;
     const totalPlanSteps = activePlan.phases.length * stepsPerPhase;
-    const doneStepsCount = Object.keys(chState.completedSteps || {}).filter(k => k.startsWith(`${activePlan.id}-`) && chState.completedSteps[k]).length;
+    const seqPdf = getParadoxSequentialState(activePlan, chState.completedSteps);
+    const doneStepsCount = seqPdf.completedCount;
     const totalVaultCombined = Number(((st.totalLockedProfit || 0) + (chState.vaultedTotal || 0)).toFixed(2));
     const planCycles = (chState.cyclesByPlan && chState.cyclesByPlan[activePlan.id]) || 0;
     const dateSlug = new Date().toISOString().slice(0, 10);
@@ -8339,18 +8354,21 @@
       const lastVal = ph.trades[ph.trades.length - 1] * (1 + chState.payoutRate);
       const nextPh = activePlan.phases[pIdx + 1];
       const lockAmt = nextPh ? Math.max(0, lastVal - nextPh.start) : Math.max(0, lastVal - ph.trades[0]);
+      const isPhDone = !!seqPdf.phaseDone[pIdx];
       ph.trades.forEach((amt, tIdx) => {
-        const done = !!(chState.completedSteps && chState.completedSteps[`${activePlan.id}-${pIdx}-${tIdx}`]);
+        const meta = seqPdf.stepMap[`${pIdx}-${tIdx}`];
+        const done = !!(meta && meta.isDone);
+        const locked = !!(meta && meta.isLocked);
         const prof = amt * chState.payoutRate;
         const ret = amt + prof;
         stepRows.push({
           phase: `P${pIdx + 1}`,
           step: `${tIdx + 1}/${ph.trades.length}`,
-          status: done ? 'DONE' : 'PENDING',
-          stake: `${sym}${amt.toFixed(2)}`,
-          profit: `+${sym}${prof.toFixed(2)}`,
-          ret: `${sym}${ret.toFixed(2)}`,
-          vaultNote: tIdx === ph.trades.length - 1 ? `+${sym}${lockAmt.toFixed(2)}` : 'Roll'
+          status: done ? 'DONE' : locked ? 'LOCKED' : 'ACTIVE',
+          stake: locked ? 'LOCKED' : `${sym}${amt.toFixed(2)}`,
+          profit: locked ? 'LOCKED' : `+${sym}${prof.toFixed(2)}`,
+          ret: locked ? 'LOCKED' : `${sym}${ret.toFixed(2)}`,
+          vaultNote: locked ? 'LOCKED' : (tIdx === ph.trades.length - 1 ? (isPhDone ? `+${sym}${lockAmt.toFixed(2)}` : 'LOCKED') : 'Roll')
         });
       });
     });
@@ -9972,6 +9990,8 @@
         stageBadge = `<span class="al-tag-sq" style="background:rgba(244,63,94,0.15);border-color:rgba(244,63,94,0.4);color:#fda4af;">Stage 2: Capital Recovery (${consL}L)</span>`;
       } else if (nextStakeCalc.phase === 'STAGE_3_PROFIT_LOCK') {
         stageBadge = `<span class="al-tag-sq" style="background:rgba(16,185,129,0.15);border-color:rgba(16,185,129,0.4);color:#6ee7b7;">Stage 3: Profit Target Lock</span>`;
+      } else if (nextStakeCalc.phase === 'STOP_LOSS_HIT') {
+        stageBadge = `<span class="al-tag-sq" style="background:rgba(244,63,94,0.22);border-color:#fb7185;color:#fecdd3;">${escHtml(nextStakeCalc.reason || 'Risk / Max Loss Reached')}</span>`;
       } else {
         stageBadge = `<span class="al-tag-sq" style="background:rgba(16,185,129,0.25);border-color:#34d399;color:#a7f3d0;">Target Achieved</span>`;
       }
@@ -9980,13 +10000,16 @@
       const stepBoxes = isPx
         ? pxCtx.phase.trades.map((_, idx) => {
             const sn = idx + 1;
-            const isStepDone = !!chState.completedSteps[`${pxCtx.plan.id}-${pxCtx.pIdx}-${idx}`];
+            const meta = pxCtx.seq && pxCtx.seq.stepMap[`${pxCtx.pIdx}-${idx}`];
+            const isStepDone = !!(meta && meta.isDone);
             const isCur = idx === pxCtx.stepIdx && !pxCtx.isPhaseComplete && tmState.sessionActive;
+            const isLockedBox = !isStepDone && !isCur;
             let cls = 'al-tm-step';
             if (isStepDone) cls += ' win';
             else if (isCur) cls += ' cur';
-            const peakTag = (idx >= 2 || (pxCtx.totalSteps > 1 && idx === pxCtx.totalSteps - 1)) ? '⚡' : '';
-            return `<div class="${cls}" title="${sym}${pxCtx.phase.trades[idx].toFixed(2)}">${peakTag}${sn}</div>`;
+            const peakTag = !isLockedBox && (idx >= 2 || (pxCtx.totalSteps > 1 && idx === pxCtx.totalSteps - 1)) ? '⚡' : '';
+            const tip = isLockedBox ? `Step ${sn} Locked` : `${sym}${pxCtx.phase.trades[idx].toFixed(2)}`;
+            return `<div class="${cls}" style="${isLockedBox ? 'opacity:0.5;cursor:not-allowed;' : ''}" title="${tip}">${isLockedBox ? '🔒' : `${peakTag}${sn}`}</div>`;
           }).join('')
         : Array.from({ length: tmState.tradesAllowed }).map((_, idx) => {
             const sn = idx + 1;
@@ -10086,7 +10109,6 @@
           <div class="al-tm-seg">
             ${[
               { id: 'ALADDIN_DP', label: 'Trade Manager' },
-              { id: 'ALADDIN_TIERED', label: 'Tiered' },
               { id: 'SNIPER_CORE', label: 'Core' },
               { id: 'PARADOX', label: 'Paradox' }
             ].map(e => `<button data-tm-eng="${e.id}" class="al-tm-seg-btn ${tmState.engineMode === e.id ? 'active' : ''}">${e.label}</button>`).join('')}
@@ -10127,7 +10149,7 @@
         <div class="al-tm-kpi6">
           <div class="al-tm-kpi6-row">
             <div class="al-tm-accent-sky"><span class="al-tm-lbl" style="color:#7dd3fc;">BALANCE</span><strong id="al-tm-live-bal" style="font-size:12.5px;color:#f8fafc;">${sym}${tmState.currentBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })}</strong></div>
-            <div class="al-tm-accent-emerald"><span class="al-tm-lbl" style="color:#6ee7b7;">${isPx ? `PHASE END (+${sym}${planMetrics.targetProfit.toFixed(2)})` : `TARGET (+${planMetrics.accountGainPercent.toFixed(1)}%)`}</span><strong style="font-size:12.5px;color:#34d399;">${sym}${isPx ? pxCtx.phaseTargetVal.toLocaleString('en-US', { minimumFractionDigits: 2 }) : planMetrics.capitalGoal.toLocaleString('en-US', { minimumFractionDigits: 2 })}</strong></div>
+            <div class="al-tm-accent-emerald"><span class="al-tm-lbl" style="color:#6ee7b7;">${isPx ? (pxCtx.isPhaseComplete ? `PHASE END (+${sym}${planMetrics.targetProfit.toFixed(2)})` : `STEP ${pxCtx.stepIdx + 1} PROFIT`) : `TARGET (+${planMetrics.accountGainPercent.toFixed(1)}%)`}</span><strong style="font-size:12.5px;color:#34d399;">${isPx ? (pxCtx.isPhaseComplete ? `${sym}${pxCtx.phaseTargetVal.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : `+${sym}${(pxCtx.nextStake * (chState.payoutRate || 0.92)).toFixed(2)}`) : `${sym}${planMetrics.capitalGoal.toLocaleString('en-US', { minimumFractionDigits: 2 })}`}</strong></div>
           </div>
           <div class="al-tm-kpi6-row">
             <div class="${currentPL >= 0 ? 'al-tm-accent-emerald' : 'al-tm-accent-rose'}"><span class="al-tm-lbl" style="color:${currentPL >= 0 ? '#6ee7b7' : '#fda4af'};">P/L</span><strong style="font-size:12.5px;color:${currentPL >= 0 ? '#34d399' : '#fb7185'};">${currentPL >= 0 ? `+${sym}${currentPL.toFixed(2)}` : `-${sym}${Math.abs(currentPL).toFixed(2)}`}</strong></div>
@@ -10480,7 +10502,7 @@
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;border-top:1px solid rgba(148,163,184,0.12);padding-top:6px;">
               <div class="al-tm-tile" style="background:rgba(16,185,129,0.09);border-color:rgba(16,185,129,0.3);">
                 <span class="al-tm-lbl" style="color:#6ee7b7;">What-If Next ITM</span>
-                <strong class="al-tm-tile-val" style="font-size:11.5px;color:#34d399;">${whatIfWinStake > 0 ? `${sym}${whatIfWinStake.toFixed(2)}` : 'SESSION END'}</strong>
+                <strong class="al-tm-tile-val" style="font-size:11.5px;color:#34d399;">${c.isParadoxEngine && tmState.sessionActive && c.paradoxCtx && !c.paradoxCtx.isPhaseComplete ? '🔒 Step Locked' : (whatIfWinStake > 0 ? `${sym}${whatIfWinStake.toFixed(2)}` : 'SESSION END')}</strong>
               </div>
               <div class="al-tm-tile" style="background:rgba(244,63,94,0.09);border-color:rgba(244,63,94,0.3);">
                 <span class="al-tm-lbl" style="color:#fda4af;">What-If Next OTM</span>
@@ -10506,7 +10528,10 @@
               <thead><tr><th>No.</th><th>Result</th><th>Stake</th><th>Return</th><th style="text-align:right;">Balance</th></tr></thead>
               <tbody>
                 ${liveLedgerRows.map(row => {
-                  const badge = row.result === 'WIN'
+                  const isLockedRow = !!row.isLocked;
+                  const badge = isLockedRow
+                    ? '<span style="color:#64748b;font-weight:900;">🔒 LOCKED</span>'
+                    : row.result === 'WIN'
                     ? '<span style="color:#34d399;font-weight:900;">ITM</span>'
                     : row.result === 'LOSS'
                     ? '<span style="color:#fb7185;font-weight:900;">OTM</span>'
@@ -10515,6 +10540,17 @@
                     : row.result === 'NEXT'
                     ? '<span style="color:#fbbf24;font-weight:900;">NEXT</span>'
                     : '<span style="color:#64748b;">-</span>';
+                  if (isLockedRow) {
+                    return `
+                      <tr style="opacity:0.55;cursor:not-allowed;">
+                        <td style="font-weight:800;color:#64748b;">${escHtml(row.stepLabel)}</td>
+                        <td>${badge}</td>
+                        <td style="color:#64748b;font-weight:800;">$••••</td>
+                        <td style="color:#64748b;">$••••</td>
+                        <td style="text-align:right;color:#64748b;">$••••</td>
+                      </tr>
+                    `;
+                  }
                   return `
                     <tr data-push-stake="${row.stake.toFixed(2)}" style="cursor:pointer;${row.isCurrent ? 'background:rgba(56,189,248,0.12);' : row.isRecorded ? 'background:rgba(255,255,255,0.02);' : ''}">
                       <td style="font-weight:800;color:${row.isCurrent ? '#7dd3fc' : '#cbd5e1'};">${escHtml(row.stepLabel)}</td>
@@ -10609,18 +10645,19 @@
   function renderParadoxTab() {
     if (!pxRootEl) return;
     const { plans, activePlan } = getActiveChallengePlan();
+    const seqPx = getParadoxSequentialState(activePlan, chState.completedSteps);
     const st = getChallengeStats(activePlan);
     const sty = CH_THEME[activePlan.theme] || CH_THEME.cyan;
     const sym = getTMCurrencyInfo().symbol;
-    const stepsPerPhase = activePlan.phases[0].trades.length;
-    const totalPlanSteps = activePlan.phases.length * stepsPerPhase;
-    const doneStepsCount = Object.keys(chState.completedSteps).filter(k => k.startsWith(`${activePlan.id}-`) && chState.completedSteps[k]).length;
+    const totalPlanSteps = seqPx.totalSteps || activePlan.phases.reduce((a, p) => a + p.trades.length, 0);
+    const doneStepsCount = seqPx.completedCount;
     const overallPct = Math.round((doneStepsCount / Math.max(1, totalPlanSteps)) * 100);
     const payPct = Math.round(chState.payoutRate * 100);
     const isLowPayout = payPct < 80;
     const refBal = (poBalance && poBalance > 0) ? poBalance : (tmState.currentBalance || tmState.balance || 100);
     const recPlanId = getRecommendedParadoxPlanId(plans, refBal);
-    const curPhIdx = Math.max(0, Math.min(activePlan.phases.length - 1, chState.activePhaseByPlan[activePlan.id] || 0));
+    const curPhIdx = seqPx.activePos ? seqPx.activePos.pIdx : Math.max(0, activePlan.phases.length - 1);
+    chState.activePhaseByPlan[activePlan.id] = curPhIdx;
     const atRiskSeed = activePlan.phases[curPhIdx] ? activePlan.phases[curPhIdx].trades[0] : activePlan.phases[0].trades[0];
     const totalVaultCombined = Number(((st.totalLockedProfit || 0) + (chState.vaultedTotal || 0)).toFixed(2));
     const isCooldownRunning = !!(chState.timerId && chState.timerType === 'rest' && chState.timerLeft > 0);
@@ -10804,61 +10841,82 @@
         </div>
       </div>
 
-      <!-- PHASES ROADMAP (10x1 / 6x2 / 3x3 / 4x4 DYNAMICALLY) -->
+      <!-- PHASES ROADMAP (10x1 / 6x2 / 3x3 / 4x4 SEQUENTIAL LOCK/UNLOCK) -->
       <div style="display:flex;flex-direction:column;gap:7px;">
         ${activePlan.phases.map((phase, pIdx) => {
-          const phDoneCount = phase.trades.filter((_, ti) => chState.completedSteps[`${activePlan.id}-${pIdx}-${ti}`]).length;
+          const isPhaseUnlocked = !!seqPx.phaseUnlocked[pIdx];
+          const isPhaseDone = !!seqPx.phaseDone[pIdx];
+          const phDoneCount = phase.trades.filter((_, ti) => !!(seqPx.stepMap[`${pIdx}-${ti}`] && seqPx.stepMap[`${pIdx}-${ti}`].isDone)).length;
           const phPct = Math.round((phDoneCount / phase.trades.length) * 100);
-          const nextIdx = phase.trades.findIndex((_, ti) => !chState.completedSteps[`${activePlan.id}-${pIdx}-${ti}`]);
-          const nextAmt = nextIdx >= 0 ? phase.trades[nextIdx] : phase.trades[phase.trades.length - 1];
-          const lastDone = !!chState.completedSteps[`${activePlan.id}-${pIdx}-${phase.trades.length - 1}`];
+          const nextIdx = (seqPx.activePos && seqPx.activePos.pIdx === pIdx) ? seqPx.activePos.tIdx : -1;
+          const nextAmt = nextIdx >= 0 ? phase.trades[nextIdx] : phase.trades[0];
           const finalVal = phase.trades[phase.trades.length - 1] * (1 + chState.payoutRate);
           const nextPh = activePlan.phases[pIdx + 1];
           const reserved = nextPh ? Math.max(0, finalVal - nextPh.start) : Math.max(0, finalVal - phase.trades[0]);
           const lostStepIdx = chState.lastLossMarkers && typeof chState.lastLossMarkers[`${activePlan.id}-${pIdx}`] === 'number'
             ? chState.lastLossMarkers[`${activePlan.id}-${pIdx}`]
             : -1;
-          const isRunningInTM = isParadoxLiveInTM && curPhIdx === pIdx;
-          const isCurPeak = nextIdx >= 0 && (phase.trades.length === 1 ? (pIdx >= Math.max(2, activePlan.phases.length - 3)) : (nextIdx >= 2 || nextIdx === phase.trades.length - 1));
+          const isRunningInTM = isParadoxLiveInTM && curPhIdx === pIdx && isPhaseUnlocked;
+          const isCurPeak = isPhaseUnlocked && nextIdx >= 0 && (phase.trades.length === 1 ? (pIdx >= Math.max(2, activePlan.phases.length - 3)) : (nextIdx >= 2 || nextIdx === phase.trades.length - 1));
 
           return `
-            <div class="al-tm-box" style="padding:7px;display:flex;flex-direction:column;gap:6px;${isRunningInTM ? 'border-color:rgba(99,102,241,0.65);box-shadow:0 0 14px rgba(99,102,241,0.22);' : ''}">
+            <div class="al-tm-box" style="padding:7px;display:flex;flex-direction:column;gap:6px;${!isPhaseUnlocked ? 'opacity:0.75;background:rgba(7,11,20,0.82);border-color:rgba(148,163,184,0.12);' : isRunningInTM ? 'border-color:rgba(99,102,241,0.65);box-shadow:0 0 14px rgba(99,102,241,0.22);' : ''}">
               <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;">
                 <div style="display:flex;align-items:center;gap:6px;min-width:0;">
-                  <div style="width:22px;height:22px;border-radius:3px;background:${sty.bg};border:1px solid ${sty.border};box-shadow:0 2px 4px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.16);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:11px;color:${sty.accent};flex-shrink:0;">${pIdx + 1}</div>
+                  <div style="width:22px;height:22px;border-radius:3px;background:${isPhaseUnlocked ? sty.bg : 'rgba(15,23,42,0.8)'};border:1px solid ${isPhaseUnlocked ? sty.border : 'rgba(148,163,184,0.18)'};box-shadow:0 2px 4px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.16);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:11px;color:${isPhaseUnlocked ? sty.accent : '#64748b'};flex-shrink:0;">${isPhaseUnlocked ? (pIdx + 1) : '🔒'}</div>
                   <div style="min-width:0;">
                     <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
-                      <strong style="font-size:11.5px;color:#fff;">${escHtml(phase.title)}</strong>
+                      <strong style="font-size:11.5px;color:${isPhaseUnlocked ? '#fff' : '#94a3b8'};">${escHtml(phase.title)}</strong>
                       ${lostStepIdx >= 0 ? `<span class="al-tag-sq" style="background:rgba(244,63,94,0.2);color:#fda4af;border-color:rgba(244,63,94,0.45);font-size:7.5px;">OTM S${lostStepIdx + 1}</span>` : ''}
                     </div>
-                    <span style="font-size:8px;color:#64748b;font-weight:800;text-transform:uppercase;">${phPct === 100 ? 'COMPLETE' : phPct > 0 ? `${phPct}% DONE` : 'READY'} · ${sym}${phase.trades[0].toFixed(2)} → ${sym}${finalVal.toFixed(2)}</span>
+                    <span style="font-size:8px;color:#64748b;font-weight:800;text-transform:uppercase;">${!isPhaseUnlocked ? `🔒 LOCKED · COMPLETE PHASE ${pIdx} TO UNLOCK` : isPhaseDone ? `COMPLETE · ${sym}${phase.trades[0].toFixed(2)} → ${sym}${finalVal.toFixed(2)}` : `${phPct > 0 ? `${phPct}% DONE` : 'READY'} · START ${sym}${phase.trades[0].toFixed(2)}`}</span>
                   </div>
                 </div>
                 <div style="display:flex;align-items:center;flex-wrap:wrap;gap:3px;">
-                  <button data-push-stake="${nextAmt.toFixed(2)}" class="al-micro-btn" style="background:linear-gradient(180deg, rgba(16,185,129,0.26), rgba(6,78,59,0.48));border-color:rgba(16,185,129,0.45);color:#6ee7b7;" title="Push next stake to Pocket Option">→ ${sym}${nextAmt.toFixed(2)}</button>
+                  ${isPhaseUnlocked && !isPhaseDone && nextIdx >= 0
+                    ? `<button data-push-stake="${nextAmt.toFixed(2)}" class="al-micro-btn" style="background:linear-gradient(180deg, rgba(16,185,129,0.26), rgba(6,78,59,0.48));border-color:rgba(16,185,129,0.45);color:#6ee7b7;" title="Push active step stake to Pocket Option">→ ${sym}${nextAmt.toFixed(2)}</button>`
+                    : `<span class="al-micro-btn" style="opacity:0.6;cursor:not-allowed;color:${isPhaseDone ? '#34d399' : '#64748b'};">${isPhaseDone ? '✓ Done' : '🔒 Locked'}</span>`
+                  }
                   <button data-ch-tstart="${pIdx}" class="al-micro-btn" title="Start Timer">▶</button>
                   <button data-ch-trest="${pIdx}:1800:Wait" class="al-micro-btn">30m</button>
                   <button data-ch-trest="${pIdx}:3600:Rest" class="al-micro-btn">1h</button>
-                  <button data-ch-shareph="${pIdx}" class="al-micro-btn" style="color:#fde68a;border-color:rgba(245,158,11,0.45);" title="Share Phase ${pIdx + 1} HD P&amp;L Card">📤</button>
-                  <button data-ch-clearph="${pIdx}" class="al-micro-btn" style="color:#fda4af;border-color:rgba(244,63,94,0.3);">↺</button>
+                  ${isPhaseUnlocked ? `<button data-ch-shareph="${pIdx}" class="al-micro-btn" style="color:#fde68a;border-color:rgba(245,158,11,0.45);" title="Share Phase ${pIdx + 1} HD P&amp;L Card">📤</button>` : ''}
+                  ${isPhaseUnlocked ? `<button data-ch-clearph="${pIdx}" class="al-micro-btn" style="color:#fda4af;border-color:rgba(244,63,94,0.3);">↺</button>` : ''}
                 </div>
               </div>
 
               <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(60px, 1fr));gap:4px;">
                 ${phase.trades.map((amt, tIdx) => {
-                  const isDone = !!chState.completedSteps[`${activePlan.id}-${pIdx}-${tIdx}`];
+                  const meta = seqPx.stepMap[`${pIdx}-${tIdx}`];
+                  const isDone = !!(meta && meta.isDone);
+                  const isCurrent = !!(meta && meta.isCurrent);
+                  const isLocked = !meta || meta.isLocked;
                   const isLast = tIdx === phase.trades.length - 1;
-                  const isPeak = phase.trades.length === 1 ? (pIdx >= Math.max(2, activePlan.phases.length - 3)) : (tIdx >= 2 || isLast);
-                  const wasLost = !isDone && lostStepIdx === tIdx;
-                  const roleLbl = tIdx === 0 ? (phase.trades.length === 1 ? `Shot ${pIdx + 1}` : 'Entry') : isLast ? 'Peak' : 'Next';
+                  const isPeak = !isLocked && (phase.trades.length === 1 ? (pIdx >= Math.max(2, activePlan.phases.length - 3)) : (tIdx >= 2 || isLast));
+                  const wasLost = isCurrent && lostStepIdx === tIdx;
+                  const roleLbl = isLocked ? 'Lock' : (tIdx === 0 ? (phase.trades.length === 1 ? `Shot ${pIdx + 1}` : 'Entry') : isLast ? 'Peak' : 'Active');
+
+                  if (isLocked) {
+                    return `
+                      <button type="button" disabled data-ch-step="${pIdx}:${tIdx}" style="padding:5px 4px;border-radius:3px;text-align:left;cursor:not-allowed;opacity:0.58;border:1px solid rgba(148,163,184,0.12);background:linear-gradient(180deg, rgba(15,23,42,0.85), rgba(7,11,20,0.95));display:flex;flex-direction:column;gap:2px;min-width:0;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
+                          <span style="font-size:8px;font-weight:900;padding:0 3px;border-radius:2px;background:rgba(255,255,255,0.05);color:#64748b;">🔒</span>
+                          <span style="font-size:7px;font-weight:800;text-transform:uppercase;color:#64748b;">Locked</span>
+                        </div>
+                        <span style="font-size:10.5px;font-weight:900;font-family:monospace;color:#64748b;">${sym}••••</span>
+                        <span style="font-size:7px;font-weight:800;text-transform:uppercase;color:#475569;">Step ${tIdx + 1}</span>
+                      </button>
+                    `;
+                  }
+
                   return `
-                    <button data-ch-step="${pIdx}:${tIdx}" style="padding:5px 4px;border-radius:3px;text-align:left;cursor:pointer;border:1px solid ${isDone ? 'rgba(16,185,129,0.68)' : wasLost ? 'rgba(244,63,94,0.65)' : isPeak ? 'rgba(245,158,11,0.5)' : 'rgba(148,163,184,0.22)'};border-top-color:${isDone ? 'rgba(167,243,208,0.42)' : 'rgba(255,255,255,0.14)'};background:${isDone ? 'linear-gradient(180deg, rgba(16,185,129,0.28), rgba(6,78,59,0.56))' : wasLost ? 'linear-gradient(180deg, rgba(136,19,55,0.34), rgba(15,23,42,0.95))' : 'linear-gradient(180deg, rgba(28,38,58,0.92), rgba(13,19,32,0.98))'};box-shadow:0 2px 0 ${isDone ? '#064e3b' : '#050811'}, 0 3px 6px rgba(0,0,0,0.48), inset 0 1px 0 rgba(255,255,255,0.12);display:flex;flex-direction:column;gap:2px;min-width:0;">
+                    <button type="button" data-ch-step="${pIdx}:${tIdx}" style="padding:5px 4px;border-radius:3px;text-align:left;cursor:pointer;border:1px solid ${isDone ? 'rgba(16,185,129,0.68)' : wasLost ? 'rgba(244,63,94,0.65)' : isPeak ? 'rgba(245,158,11,0.65)' : 'rgba(56,189,248,0.65)'};border-top-color:${isDone ? 'rgba(167,243,208,0.42)' : 'rgba(125,211,252,0.45)'};background:${isDone ? 'linear-gradient(180deg, rgba(16,185,129,0.28), rgba(6,78,59,0.56))' : wasLost ? 'linear-gradient(180deg, rgba(136,19,55,0.34), rgba(15,23,42,0.95))' : 'linear-gradient(180deg, rgba(14,116,144,0.24), rgba(13,19,32,0.98))'};box-shadow:0 2px 0 ${isDone ? '#064e3b' : '#050811'}, 0 3px 6px rgba(0,0,0,0.48), inset 0 1px 0 rgba(255,255,255,0.12);display:flex;flex-direction:column;gap:2px;min-width:0;">
                       <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
-                        <span style="font-size:8px;font-weight:900;padding:0 3px;border-radius:2px;background:${isDone ? '#10b981' : wasLost ? '#f43f5e' : 'rgba(255,255,255,0.08)'};color:${isDone ? '#000' : wasLost ? '#fff' : '#94a3b8'};">${isDone ? '✓' : tIdx + 1}</span>
-                        <span style="font-size:7px;font-weight:800;text-transform:uppercase;color:${isDone ? '#34d399' : isPeak ? '#fbbf24' : '#64748b'};">${roleLbl}</span>
+                        <span style="font-size:8px;font-weight:900;padding:0 3px;border-radius:2px;background:${isDone ? '#10b981' : wasLost ? '#f43f5e' : '#38bdf8'};color:#000;">${isDone ? '✓' : tIdx + 1}</span>
+                        <span style="font-size:7px;font-weight:800;text-transform:uppercase;color:${isDone ? '#34d399' : isPeak ? '#fbbf24' : '#38bdf8'};">${roleLbl}</span>
                       </div>
                       <span style="font-size:10.5px;font-weight:900;font-family:monospace;color:${isDone ? '#6ee7b7' : '#f8fafc'};">${sym}${amt.toFixed(2)}</span>
-                      <span style="font-size:7px;font-weight:800;text-transform:uppercase;color:${isDone ? '#34d399' : wasLost ? '#fda4af' : isPeak ? '#fbbf24' : '#64748b'};">${isDone ? 'Paid' : wasLost ? 'OTM' : isPeak ? '⚡ PEAK' : 'Wait'}</span>
+                      <span style="font-size:7px;font-weight:800;text-transform:uppercase;color:${isDone ? '#34d399' : wasLost ? '#fda4af' : isPeak ? '#fbbf24' : '#38bdf8'};">${isDone ? 'Paid' : wasLost ? 'OTM' : isPeak ? '⚡ PEAK' : 'Active'}</span>
                     </button>
                   `;
                 }).join('')}
@@ -10871,9 +10929,9 @@
               ` : ''}
 
               <div class="al-tm-grid2" style="gap:5px;">
-                <button data-px-run-phase="${pIdx}" class="al-tm-util-btn ${isRunningInTM ? 'al-tm-util-flat-emerald' : 'al-tm-util-flat-amber'}" style="height:26px;font-size:10px;" title="Run Phase ${pIdx + 1} Live in Trade Manager">
+                <button data-px-run-phase="${pIdx}" ${isPhaseUnlocked ? '' : 'disabled'} class="al-tm-util-btn ${!isPhaseUnlocked ? '' : isRunningInTM ? 'al-tm-util-flat-emerald' : 'al-tm-util-flat-amber'}" style="height:26px;font-size:10px;${!isPhaseUnlocked ? 'opacity:0.45;cursor:not-allowed;' : ''}" title="${isPhaseUnlocked ? `Run Phase ${pIdx + 1} Live in Trade Manager` : `Complete Phase ${pIdx} first`}">
                   ${AL_SVG.zap}
-                  <span>${isRunningInTM ? 'Manager · LIVE' : 'Manager'}</span>
+                  <span>${!isPhaseUnlocked ? '🔒 Locked' : isRunningInTM ? 'Manager · LIVE' : 'Manager'}</span>
                 </button>
                 <button data-top-tab="radar" class="al-tm-util-btn al-tm-util-flat-signal" style="height:26px;font-size:10px;" title="Open Signal View">
                   <span class="al-tm-sig-dot ${realSignal === 'CALL' ? 'call' : realSignal === 'PUT' ? 'put' : ''}"></span>
@@ -10881,7 +10939,7 @@
                 </button>
               </div>
 
-              ${lastDone ? `
+              ${isPhaseDone ? `
                 <div style="padding:6px 8px;border-radius:3px;background:linear-gradient(180deg, rgba(16,185,129,0.16), rgba(6,78,59,0.34));border:1px solid rgba(16,185,129,0.45);box-shadow:0 3px 8px rgba(0,0,0,0.48), inset 0 1px 0 rgba(167,243,208,0.16);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;font-family:monospace;font-size:9.5px;">
                   <div><span style="color:#64748b;display:block;font-size:7.5px;">FINAL VALUE</span><strong style="color:#fff;">${sym}${finalVal.toFixed(2)}</strong></div>
                   <div><span style="color:#64748b;display:block;font-size:7.5px;">VAULT LOCKED</span><strong style="color:#34d399;">${sym}${reserved.toFixed(2)}</strong></div>
@@ -14650,6 +14708,11 @@
           e.stopPropagation();
           const pIdx = Math.max(0, parseInt(runPhBtn.getAttribute('data-px-run-phase') || '0', 10));
           const { activePlan } = getActiveChallengePlan();
+          const seqChk = getParadoxSequentialState(activePlan, chState.completedSteps);
+          if (!seqChk.phaseUnlocked[pIdx]) {
+            showNotification(`Complete Phase ${pIdx} first to unlock Phase ${pIdx + 1}`, 'info');
+            return;
+          }
           chState.activePhaseByPlan[activePlan.id] = pIdx;
           tmState.engineMode = 'PARADOX';
           tmState.activeSubTab = 'trade';
@@ -14734,44 +14797,45 @@
         if (stepBtn) {
           const [pIdx, tIdx] = (stepBtn.getAttribute('data-ch-step') || '0:0').split(':').map(Number);
           const { activePlan } = getActiveChallengePlan();
-          const key = `${activePlan.id}-${pIdx}-${tIdx}`;
-          const wasCycleDone = activePlan.phases.every((ph, pi) => ph.trades.every((_, ti) => !!chState.completedSteps[`${activePlan.id}-${pi}-${ti}`]));
-          const nextDone = !chState.completedSteps[key];
-          if (nextDone) chState.completedSteps[key] = true;
-          else delete chState.completedSteps[key];
-          chState.activePhaseByPlan[activePlan.id] = pIdx;
-          if (chState.lastLossMarkers) delete chState.lastLossMarkers[`${activePlan.id}-${pIdx}`];
+          const prevSeq = getParadoxSequentialState(activePlan, chState.completedSteps);
+          const wasCycleDone = prevSeq.isPlanComplete;
+          const toggleRes = toggleParadoxStepSequential(activePlan, pIdx, tIdx);
+          if (!toggleRes.changed) {
+            showNotification('Complete the current unlocked step first', 'info');
+            return;
+          }
+          const nextDone = !toggleRes.isUndo;
+          const nextSeq = toggleRes.seq;
+          chState.activePhaseByPlan[activePlan.id] = nextSeq.activePos
+            ? nextSeq.activePos.pIdx
+            : Math.max(0, activePlan.phases.length - 1);
+          if (chState.lastLossMarkers) {
+            for (let phNum = pIdx; phNum < activePlan.phases.length; phNum++) {
+              delete chState.lastLossMarkers[`${activePlan.id}-${phNum}`];
+            }
+          }
 
           const phase = activePlan.phases[pIdx];
           let didCompletePhase = false;
           if (phase) {
-            const allDone = phase.trades.every((_, ti) => !!chState.completedSteps[`${activePlan.id}-${pIdx}-${ti}`]);
+            const allDone = !!nextSeq.phaseDone[pIdx];
             if (nextDone && allDone) {
               didCompletePhase = true;
               const lastVal = phase.trades[phase.trades.length - 1] * (1 + chState.payoutRate);
-              const nextPh = activePlan.phases[pIdx + 1];
               if (chState.activeMode === '111') {
                 chState.daily111Done = (chState.daily111Done || 0) + 1;
                 chState.daily111Profit = Number(((chState.daily111Profit || 0) + Math.max(0, lastVal - phase.trades[0])).toFixed(2));
               }
-              if (nextPh) {
-                chState.activePhaseByPlan[activePlan.id] = pIdx + 1;
-              } else {
-                const isCycleDone = activePlan.phases.every((ph, pi) => ph.trades.every((_, ti) => !!chState.completedSteps[`${activePlan.id}-${pi}-${ti}`]));
-                if (!wasCycleDone && isCycleDone) {
-                  chState.cyclesByPlan = chState.cyclesByPlan || {};
-                  chState.cyclesByPlan[activePlan.id] = (chState.cyclesByPlan[activePlan.id] || 0) + 1;
-                }
+              if (!wasCycleDone && nextSeq.isPlanComplete) {
+                chState.cyclesByPlan = chState.cyclesByPlan || {};
+                chState.cyclesByPlan[activePlan.id] = (chState.cyclesByPlan[activePlan.id] || 0) + 1;
               }
             }
-            if (nextDone && tIdx + 1 < phase.trades.length) {
-              const nextAmt = phase.trades[tIdx + 1];
-              if (nextAmt > 0) applyStake(nextAmt, false);
-            } else {
-              const nextInc = phase.trades.find((_, ti) => !chState.completedSteps[`${activePlan.id}-${pIdx}-${ti}`]);
-              if (nextInc) applyStake(nextInc, false);
-              else if (activePlan.phases[pIdx + 1]) applyStake(activePlan.phases[pIdx + 1].trades[0], false);
-            }
+          }
+          if (nextSeq.activePos) {
+            const nextPh = activePlan.phases[nextSeq.activePos.pIdx];
+            const nextAmt = nextPh && nextPh.trades ? nextPh.trades[nextSeq.activePos.tIdx] : 0;
+            if (nextAmt > 0) applyStake(nextAmt, false);
           }
           playTMBeep(didCompletePhase ? 'target' : nextDone ? 'win' : 'click');
           savePersistedState();
@@ -14834,11 +14898,13 @@
         if (clearPhBtn) {
           const pIdx = parseInt(clearPhBtn.getAttribute('data-ch-clearph') || '0', 10);
           const { activePlan } = getActiveChallengePlan();
-          const prefix = `${activePlan.id}-${pIdx}-`;
-          Object.keys(chState.completedSteps).forEach(k => {
-            if (k.startsWith(prefix)) delete chState.completedSteps[k];
-          });
-          if (chState.lastLossMarkers) delete chState.lastLossMarkers[`${activePlan.id}-${pIdx}`];
+          for (let phNum = pIdx; phNum < activePlan.phases.length; phNum++) {
+            const prefix = `${activePlan.id}-${phNum}-`;
+            Object.keys(chState.completedSteps).forEach(k => {
+              if (k.startsWith(prefix)) delete chState.completedSteps[k];
+            });
+            if (chState.lastLossMarkers) delete chState.lastLossMarkers[`${activePlan.id}-${phNum}`];
+          }
           chState.activePhaseByPlan[activePlan.id] = pIdx;
           if (activePlan.phases[pIdx] && activePlan.phases[pIdx].trades[0] > 0) {
             applyStake(activePlan.phases[pIdx].trades[0], false);
@@ -14992,6 +15058,7 @@
             showNotification('All Paradox plans & progress reset', 'success');
           } else if (act === 'exportCSV') {
             const { activePlan } = getActiveChallengePlan();
+            const seqCsv = getParadoxSequentialState(activePlan, chState.completedSteps);
             const stCsv = getChallengeStats(activePlan);
             const totalVaultCsv = Number(((stCsv.totalLockedProfit || 0) + (chState.vaultedTotal || 0)).toFixed(2));
             const cyclesCsv = (chState.cyclesByPlan && chState.cyclesByPlan[activePlan.id]) || 0;
@@ -15002,19 +15069,22 @@
               const lastVal = (ph.trades[ph.trades.length - 1] || ph.start) * (1 + chState.payoutRate);
               const nextPh = activePlan.phases[pIdx + 1];
               const lockAmt = nextPh ? Math.max(0, lastVal - nextPh.start) : Math.max(0, lastVal - ph.trades[0]);
+              const isPhDone = !!seqCsv.phaseDone[pIdx];
               ph.trades.forEach((amt, tIdx) => {
-                const done = !!chState.completedSteps[`${activePlan.id}-${pIdx}-${tIdx}`];
+                const meta = seqCsv.stepMap[`${pIdx}-${tIdx}`];
+                const done = !!(meta && meta.isDone);
+                const locked = !!(meta && meta.isLocked);
                 const prof = amt * chState.payoutRate;
-                const vaultNote = tIdx === ph.trades.length - 1 ? `+${sym}${lockAmt.toFixed(2)}` : 'Roll';
+                const vaultNote = locked ? 'LOCKED' : (tIdx === ph.trades.length - 1 ? (isPhDone ? `+${sym}${lockAmt.toFixed(2)}` : 'LOCKED') : 'Roll');
                 rows.push([
                   `${chState.activeMode} MODE`,
                   activePlan.title,
                   ph.title,
                   `${tIdx + 1}/${ph.trades.length}`,
-                  done ? 'COMPLETED' : 'PENDING',
-                  amt.toFixed(2),
-                  prof.toFixed(2),
-                  (amt + prof).toFixed(2),
+                  done ? 'COMPLETED' : locked ? 'LOCKED' : 'ACTIVE',
+                  locked ? 'LOCKED' : amt.toFixed(2),
+                  locked ? 'LOCKED' : prof.toFixed(2),
+                  locked ? 'LOCKED' : (amt + prof).toFixed(2),
                   vaultNote,
                   `${pctVal}%`,
                   totalVaultCsv.toFixed(2),

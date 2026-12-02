@@ -97,25 +97,25 @@ export function buildParadoxPhases(mode: ParadoxMode, seedInput: number, payoutR
 }
 
 export const PLANS_111: ParadoxPlan[] = [
-  { id: 'plan-111-1', seed: 1.11, title: 'Micro 10×1', subtitle: 'Start: $1.11 - 92% Ratio (10×1)', theme: 'cyan', minCapital: 15, withdrawalRule: 'Lock 30% Profit Every Phase · Strict P1 Reset', dailyTarget: '10 Sniper Shots -> ~$228', phases: [] },
-  { id: 'plan-111-2', seed: 2.11, title: 'Mini 10×1', subtitle: 'Start: $2.11 - 92% Ratio (10×1)', theme: 'purple', minCapital: 30, withdrawalRule: 'Lock 30% Profit Every Phase · Strict P1 Reset', dailyTarget: '10 Sniper Shots -> ~$434', phases: [] },
-  { id: 'plan-111-5', seed: 5.11, title: 'Starter 10×1', subtitle: 'Start: $5.11 - 92% Ratio (10×1)', theme: 'emerald', minCapital: 75, withdrawalRule: 'Lock 30% Profit Every Phase · Strict P1 Reset', dailyTarget: '10 Sniper Shots -> ~$1,051', phases: [] },
-  { id: 'plan-111-10', seed: 10.11, title: 'Builder 10×1', subtitle: 'Start: $10.11 - 92% Ratio (10×1)', theme: 'cyan', minCapital: 150, withdrawalRule: 'Lock 30% Profit Every Phase · Strict P1 Reset', dailyTarget: '10 Sniper Shots -> ~$2,079', phases: [] },
-  { id: 'plan-111-20', seed: 20.11, title: 'Pro 10×1', subtitle: 'Start: $20.11 - 92% Ratio (10×1)', theme: 'purple', minCapital: 300, withdrawalRule: 'Lock 30% Profit Every Phase · Strict P1 Reset', dailyTarget: '10 Sniper Shots -> ~$4,135', phases: [] },
-  { id: 'plan-111-50', seed: 50.11, title: 'Elite 10×1', subtitle: 'Start: $50.11 - 92% Ratio (10×1)', theme: 'emerald', minCapital: 750, withdrawalRule: 'Lock 30% Profit Every Phase · Strict P1 Reset', dailyTarget: '10 Sniper Shots -> ~$10,302', phases: [] },
-  { id: 'plan-111-100', seed: 100.11, title: 'Master 10×1', subtitle: 'Start: $100.11 - 92% Ratio (10×1)', theme: 'amber', minCapital: 1500, withdrawalRule: 'Lock 30% Profit Every Phase · Strict P1 Reset', dailyTarget: '10 Sniper Shots -> ~$20,582', phases: [] },
-  { id: 'plan-111-500', seed: 500.11, title: 'Zenith 10×1', subtitle: 'Start: $500.11 - 92% Ratio (10×1)', theme: 'cyan', minCapital: 7500, withdrawalRule: 'Lock 30% Profit Every Phase · Strict P1 Reset', dailyTarget: '10 Sniper Shots -> ~$102,821', phases: [] }
+  { id: 'plan-111-1', seed: 1.11, title: 'Micro 10×1', subtitle: 'Start: $1.11 - 92% Ratio (10×1)', theme: 'cyan', minCapital: 15, withdrawalRule: 'Lock 30% Profit Every Phase · Strict P1 Reset', dailyTarget: 'Start: $1.11 · 10×1 Sequential', phases: [] },
+  { id: 'plan-111-2', seed: 2.11, title: 'Mini 10×1', subtitle: 'Start: $2.11 - 92% Ratio (10×1)', theme: 'purple', minCapital: 30, withdrawalRule: 'Lock 30% Profit Every Phase · Strict P1 Reset', dailyTarget: 'Start: $2.11 · 10×1 Sequential', phases: [] },
+  { id: 'plan-111-5', seed: 5.11, title: 'Starter 10×1', subtitle: 'Start: $5.11 - 92% Ratio (10×1)', theme: 'emerald', minCapital: 75, withdrawalRule: 'Lock 30% Profit Every Phase · Strict P1 Reset', dailyTarget: 'Start: $5.11 · 10×1 Sequential', phases: [] },
+  { id: 'plan-111-10', seed: 10.11, title: 'Builder 10×1', subtitle: 'Start: $10.11 - 92% Ratio (10×1)', theme: 'cyan', minCapital: 150, withdrawalRule: 'Lock 30% Profit Every Phase · Strict P1 Reset', dailyTarget: 'Start: $10.11 · 10×1 Sequential', phases: [] },
+  { id: 'plan-111-20', seed: 20.11, title: 'Pro 10×1', subtitle: 'Start: $20.11 - 92% Ratio (10×1)', theme: 'purple', minCapital: 300, withdrawalRule: 'Lock 30% Profit Every Phase · Strict P1 Reset', dailyTarget: 'Start: $20.11 · 10×1 Sequential', phases: [] },
+  { id: 'plan-111-50', seed: 50.11, title: 'Elite 10×1', subtitle: 'Start: $50.11 - 92% Ratio (10×1)', theme: 'emerald', minCapital: 750, withdrawalRule: 'Lock 30% Profit Every Phase · Strict P1 Reset', dailyTarget: 'Start: $50.11 · 10×1 Sequential', phases: [] },
+  { id: 'plan-111-100', seed: 100.11, title: 'Master 10×1', subtitle: 'Start: $100.11 - 92% Ratio (10×1)', theme: 'amber', minCapital: 1500, withdrawalRule: 'Lock 30% Profit Every Phase · Strict P1 Reset', dailyTarget: 'Start: $100.11 · 10×1 Sequential', phases: [] },
+  { id: 'plan-111-500', seed: 500.11, title: 'Zenith 10×1', subtitle: 'Start: $500.11 - 92% Ratio (10×1)', theme: 'cyan', minCapital: 7500, withdrawalRule: 'Lock 30% Profit Every Phase · Strict P1 Reset', dailyTarget: 'Start: $500.11 · 10×1 Sequential', phases: [] }
 ];
 
 export const PLANS_222: ParadoxPlan[] = [
-  { id: 'plan-222-1', seed: 1.11, title: 'Micro 6×2', subtitle: 'Start: $1.11 - 92% Ratio (6×2)', theme: 'cyan', minCapital: 18, withdrawalRule: 'Lock 40% Return Every Phase · Strict P1 Reset', dailyTarget: '6 Phases (12T) -> ~$287', phases: [] },
-  { id: 'plan-222-2', seed: 2.11, title: 'Mini 6×2', subtitle: 'Start: $2.11 - 92% Ratio (6×2)', theme: 'purple', minCapital: 35, withdrawalRule: 'Lock 40% Return Every Phase · Strict P1 Reset', dailyTarget: '6 Phases (12T) -> ~$545', phases: [] },
-  { id: 'plan-222-5', seed: 5.11, title: 'Starter 6×2', subtitle: 'Start: $5.11 - 92% Ratio (6×2)', theme: 'emerald', minCapital: 85, withdrawalRule: 'Lock 40% Return Every Phase · Strict P1 Reset', dailyTarget: '6 Phases (12T) -> ~$1,320', phases: [] },
-  { id: 'plan-222-10', seed: 10.11, title: 'Builder 6×2', subtitle: 'Start: $10.11 - 92% Ratio (6×2)', theme: 'cyan', minCapital: 170, withdrawalRule: 'Lock 40% Return Every Phase · Strict P1 Reset', dailyTarget: '6 Phases (12T) -> ~$2,612', phases: [] },
-  { id: 'plan-222-20', seed: 20.11, title: 'Pro 6×2', subtitle: 'Start: $20.11 - 92% Ratio (6×2)', theme: 'purple', minCapital: 350, withdrawalRule: 'Lock 40% Return Every Phase · Strict P1 Reset', dailyTarget: '6 Phases (12T) -> ~$5,195', phases: [] },
-  { id: 'plan-222-50', seed: 50.11, title: 'Elite 6×2', subtitle: 'Start: $50.11 - 92% Ratio (6×2)', theme: 'emerald', minCapital: 850, withdrawalRule: 'Lock 40% Return Every Phase · Strict P1 Reset', dailyTarget: '6 Phases (12T) -> ~$12,946', phases: [] },
-  { id: 'plan-222-100', seed: 100.11, title: 'Master 6×2', subtitle: 'Start: $100.11 - 92% Ratio (6×2)', theme: 'amber', minCapital: 1700, withdrawalRule: 'Lock 40% Return Every Phase · Strict P1 Reset', dailyTarget: '6 Phases (12T) -> ~$25,863', phases: [] },
-  { id: 'plan-222-500', seed: 500.11, title: 'Zenith 6×2', subtitle: 'Start: $500.11 - 92% Ratio (6×2)', theme: 'cyan', minCapital: 8500, withdrawalRule: 'Lock 40% Return Every Phase · Strict P1 Reset', dailyTarget: '6 Phases (12T) -> ~$129,203', phases: [] }
+  { id: 'plan-222-1', seed: 1.11, title: 'Micro 6×2', subtitle: 'Start: $1.11 - 92% Ratio (6×2)', theme: 'cyan', minCapital: 18, withdrawalRule: 'Lock 40% Return Every Phase · Strict P1 Reset', dailyTarget: 'Start: $1.11 · 6×2 Sequential', phases: [] },
+  { id: 'plan-222-2', seed: 2.11, title: 'Mini 6×2', subtitle: 'Start: $2.11 - 92% Ratio (6×2)', theme: 'purple', minCapital: 35, withdrawalRule: 'Lock 40% Return Every Phase · Strict P1 Reset', dailyTarget: 'Start: $2.11 · 6×2 Sequential', phases: [] },
+  { id: 'plan-222-5', seed: 5.11, title: 'Starter 6×2', subtitle: 'Start: $5.11 - 92% Ratio (6×2)', theme: 'emerald', minCapital: 85, withdrawalRule: 'Lock 40% Return Every Phase · Strict P1 Reset', dailyTarget: 'Start: $5.11 · 6×2 Sequential', phases: [] },
+  { id: 'plan-222-10', seed: 10.11, title: 'Builder 6×2', subtitle: 'Start: $10.11 - 92% Ratio (6×2)', theme: 'cyan', minCapital: 170, withdrawalRule: 'Lock 40% Return Every Phase · Strict P1 Reset', dailyTarget: 'Start: $10.11 · 6×2 Sequential', phases: [] },
+  { id: 'plan-222-20', seed: 20.11, title: 'Pro 6×2', subtitle: 'Start: $20.11 - 92% Ratio (6×2)', theme: 'purple', minCapital: 350, withdrawalRule: 'Lock 40% Return Every Phase · Strict P1 Reset', dailyTarget: 'Start: $20.11 · 6×2 Sequential', phases: [] },
+  { id: 'plan-222-50', seed: 50.11, title: 'Elite 6×2', subtitle: 'Start: $50.11 - 92% Ratio (6×2)', theme: 'emerald', minCapital: 850, withdrawalRule: 'Lock 40% Return Every Phase · Strict P1 Reset', dailyTarget: 'Start: $50.11 · 6×2 Sequential', phases: [] },
+  { id: 'plan-222-100', seed: 100.11, title: 'Master 6×2', subtitle: 'Start: $100.11 - 92% Ratio (6×2)', theme: 'amber', minCapital: 1700, withdrawalRule: 'Lock 40% Return Every Phase · Strict P1 Reset', dailyTarget: 'Start: $100.11 · 6×2 Sequential', phases: [] },
+  { id: 'plan-222-500', seed: 500.11, title: 'Zenith 6×2', subtitle: 'Start: $500.11 - 92% Ratio (6×2)', theme: 'cyan', minCapital: 8500, withdrawalRule: 'Lock 40% Return Every Phase · Strict P1 Reset', dailyTarget: 'Start: $500.11 · 6×2 Sequential', phases: [] }
 ];
 
 export const PLANS_333: ParadoxPlan[] = [
@@ -141,9 +141,6 @@ export function buildCustomParadoxPlan(mode: ParadoxMode, seedInput: number, pay
   const seed = Math.max(1, Number(Number(seedInput || 1.11).toFixed(2)));
   const phases = buildParadoxPhases(cfg.mode, seed, payoutRate);
   const pctStr = `${Math.round((Number(payoutRate) || 0.92) * 100)}%`;
-  const lastPh = phases[phases.length - 1];
-  const lastTrades = lastPh ? generateChallengeTrades(lastPh.start, cfg.stepsPerPhase, payoutRate) : [seed];
-  const estTop = (lastTrades[lastTrades.length - 1] || seed) * (1 + payoutRate);
   return {
     id: `custom-${cfg.mode}`,
     seed,
@@ -158,7 +155,7 @@ export function buildCustomParadoxPlan(mode: ParadoxMode, seedInput: number, pay
         : cfg.mode === '222'
           ? 'Lock 40% Return Every Phase · Strict P1 Reset'
           : 'Custom Auto-Locked Strategy · Strict P1 Reset',
-    dailyTarget: `${cfg.phasesCount} Phases (${cfg.phasesCount * cfg.stepsPerPhase}T) -> ~$${Math.round(estTop).toLocaleString()}`,
+    dailyTarget: `Start: $${seed.toFixed(2)} · ${cfg.phasesCount} Phases Sequential`,
     phases
   };
 }
@@ -184,6 +181,136 @@ export function getPlansForMode(mode: ParadoxMode, payoutRate: number, customSee
   });
 }
 
+export interface ParadoxSequentialStepMeta {
+  flatIndex: number;
+  pIdx: number;
+  tIdx: number;
+  key: string;
+  isDone: boolean;
+  isCurrent: boolean;
+  isLocked: boolean;
+  isUnlocked: boolean;
+}
+
+export interface ParadoxSequentialState {
+  stepMap: Record<string, ParadoxSequentialStepMeta>;
+  phaseUnlocked: boolean[];
+  phaseDone: boolean[];
+  activePos: { pIdx: number; tIdx: number; flatIndex: number } | null;
+  completedCount: number;
+  totalSteps: number;
+  isPlanComplete: boolean;
+}
+
+export function getParadoxSequentialState(
+  plan: ParadoxPlan,
+  completedSteps: Record<string, boolean>
+): ParadoxSequentialState {
+  const stepMap: Record<string, ParadoxSequentialStepMeta> = {};
+  const phaseUnlocked: boolean[] = [];
+  const phaseDone: boolean[] = [];
+  let flatIndex = 0;
+  let broken = false;
+  let activePos: { pIdx: number; tIdx: number; flatIndex: number } | null = null;
+  let completedCount = 0;
+
+  plan.phases.forEach((ph, pIdx) => {
+    const trades = ph.trades || [];
+    let phHasUnlocked = false;
+    let phAllDone = trades.length > 0;
+
+    trades.forEach((_, tIdx) => {
+      const key = `${plan.id}-${pIdx}-${tIdx}`;
+      const rawDone = !!completedSteps[key];
+      let isDone = false;
+      let isCurrent = false;
+
+      if (!broken && rawDone) {
+        isDone = true;
+        completedCount++;
+      } else if (!broken && !rawDone) {
+        broken = true;
+        isCurrent = true;
+        activePos = { pIdx, tIdx, flatIndex };
+        phAllDone = false;
+      } else {
+        phAllDone = false;
+      }
+
+      const isUnlocked = isDone || isCurrent;
+      const isLocked = !isUnlocked;
+      if (isUnlocked) phHasUnlocked = true;
+
+      stepMap[`${pIdx}-${tIdx}`] = {
+        flatIndex,
+        pIdx,
+        tIdx,
+        key,
+        isDone,
+        isCurrent,
+        isLocked,
+        isUnlocked
+      };
+      flatIndex++;
+    });
+
+    phaseUnlocked.push(pIdx === 0 || phHasUnlocked);
+    phaseDone.push(phAllDone);
+  });
+
+  return {
+    stepMap,
+    phaseUnlocked,
+    phaseDone,
+    activePos,
+    completedCount,
+    totalSteps: flatIndex,
+    isPlanComplete: flatIndex > 0 && activePos === null
+  };
+}
+
+export function toggleParadoxStepSequential(
+  plan: ParadoxPlan,
+  completedSteps: Record<string, boolean>,
+  pIdx: number,
+  tIdx: number
+): { nextSteps: Record<string, boolean>; changed: boolean; isUndo: boolean; isPlanComplete: boolean } {
+  const seq = getParadoxSequentialState(plan, completedSteps);
+  const clicked = seq.stepMap[`${pIdx}-${tIdx}`];
+  if (!clicked || clicked.isLocked) {
+    return { nextSteps: completedSteps, changed: false, isUndo: false, isPlanComplete: seq.isPlanComplete };
+  }
+
+  const nextSteps = { ...completedSteps };
+  const isUndo = clicked.isDone;
+
+  if (isUndo) {
+    Object.values(seq.stepMap).forEach((meta) => {
+      if (meta.flatIndex >= clicked.flatIndex) {
+        delete nextSteps[meta.key];
+      }
+    });
+  } else {
+    Object.values(seq.stepMap).forEach((meta) => {
+      if (meta.flatIndex < clicked.flatIndex) {
+        nextSteps[meta.key] = true;
+      } else if (meta.flatIndex === clicked.flatIndex) {
+        nextSteps[meta.key] = true;
+      } else {
+        delete nextSteps[meta.key];
+      }
+    });
+  }
+
+  const nextSeq = getParadoxSequentialState(plan, nextSteps);
+  return {
+    nextSteps,
+    changed: true,
+    isUndo,
+    isPlanComplete: nextSeq.isPlanComplete
+  };
+}
+
 export function exportParadoxCSV(opts: {
   mode: ParadoxMode;
   plan: ParadoxPlan;
@@ -193,6 +320,7 @@ export function exportParadoxCSV(opts: {
   cyclesCount: number;
 }) {
   const { mode, plan, payoutRate, completedSteps, vaultedTotal, cyclesCount } = opts;
+  const seq = getParadoxSequentialState(plan, completedSteps);
   const rows: string[] = [
     ['Mode', 'Plan', 'Phase', 'Step', 'Status', 'Stake ($)', 'Est Profit ($)', 'Est Return ($)', 'Vault Action', 'Payout %', 'Persistent Vault ($)', 'Cycles'].join(',')
   ];
@@ -201,21 +329,24 @@ export function exportParadoxCSV(opts: {
     const lastVal = (trades[trades.length - 1] || ph.start) * (1 + payoutRate);
     const nextPh = plan.phases[pIdx + 1];
     const lockAmt = nextPh ? Math.max(0, lastVal - nextPh.start) : Math.max(0, lastVal - (trades[0] || ph.start));
+    const isPhDone = seq.phaseDone[pIdx];
     trades.forEach((amt, tIdx) => {
-      const done = !!completedSteps[`${plan.id}-${pIdx}-${tIdx}`];
+      const meta = seq.stepMap[`${pIdx}-${tIdx}`];
+      const done = !!meta?.isDone;
+      const locked = !!meta?.isLocked;
       const prof = amt * payoutRate;
       const ret = amt + prof;
-      const vaultNote = tIdx === trades.length - 1 ? `+$${lockAmt.toFixed(2)}` : 'Roll';
+      const vaultNote = locked ? 'LOCKED' : tIdx === trades.length - 1 ? (isPhDone ? `+$${lockAmt.toFixed(2)}` : 'LOCKED') : 'Roll';
       rows.push(
         [
           mode,
           `"${plan.title.replace(/"/g, '""')}"`,
           `"${ph.title}"`,
           `${tIdx + 1}/${trades.length}`,
-          done ? 'DONE' : 'PENDING',
-          amt.toFixed(2),
-          prof.toFixed(2),
-          ret.toFixed(2),
+          done ? 'DONE' : locked ? 'LOCKED' : 'ACTIVE',
+          locked ? 'LOCKED' : amt.toFixed(2),
+          locked ? 'LOCKED' : prof.toFixed(2),
+          locked ? 'LOCKED' : ret.toFixed(2),
           vaultNote,
           Math.round(payoutRate * 100),
           vaultedTotal.toFixed(2),
@@ -295,25 +426,29 @@ export function exportParadoxPDF(opts: {
     doc.text(k.val, x + 8, 156);
   });
 
-  // Steps Table
+  // Steps Table (Locked upcoming steps stay redacted)
+  const seq = getParadoxSequentialState(plan, completedSteps);
   const tableRows: string[][] = [];
   plan.phases.forEach((ph, pIdx) => {
     const trades = ph.trades || [];
     const lastVal = (trades[trades.length - 1] || ph.start) * (1 + payoutRate);
     const nextPh = plan.phases[pIdx + 1];
     const lockAmt = nextPh ? Math.max(0, lastVal - nextPh.start) : Math.max(0, lastVal - (trades[0] || ph.start));
+    const isPhDone = seq.phaseDone[pIdx];
     trades.forEach((amt, tIdx) => {
-      const done = !!completedSteps[`${plan.id}-${pIdx}-${tIdx}`];
+      const meta = seq.stepMap[`${pIdx}-${tIdx}`];
+      const done = !!meta?.isDone;
+      const locked = !!meta?.isLocked;
       const prof = amt * payoutRate;
       const ret = amt + prof;
       tableRows.push([
         `P${pIdx + 1}`,
         `${tIdx + 1}/${trades.length}`,
-        done ? 'DONE' : 'PENDING',
-        `$${amt.toFixed(2)}`,
-        `+$${prof.toFixed(2)}`,
-        `$${ret.toFixed(2)}`,
-        tIdx === trades.length - 1 ? `+$${lockAmt.toFixed(2)}` : 'Roll'
+        done ? 'DONE' : locked ? 'LOCKED' : 'ACTIVE',
+        locked ? 'LOCKED' : `$${amt.toFixed(2)}`,
+        locked ? 'LOCKED' : `+$${prof.toFixed(2)}`,
+        locked ? 'LOCKED' : `$${ret.toFixed(2)}`,
+        locked ? 'LOCKED' : tIdx === trades.length - 1 ? (isPhDone ? `+$${lockAmt.toFixed(2)}` : 'LOCKED') : 'Roll'
       ]);
     });
   });

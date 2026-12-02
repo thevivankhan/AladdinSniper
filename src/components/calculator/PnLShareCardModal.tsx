@@ -27,6 +27,8 @@ export interface PnLShareData {
   winRate: number;
   payoutRate?: number;
   strategyGoal?: string;
+  engineLabel?: string;
+  currencySymbol?: string;
   timestamp: string;
 }
 
@@ -163,7 +165,8 @@ export const PnLShareCardModal: React.FC<PnLShareCardModalProps> = ({
   const imageCacheRef = useRef<Record<string, HTMLImageElement>>({});
 
   const isProfit = data.profitOrLoss >= 0;
-  const pnlFormatted = `${isProfit ? '+' : ''}$${data.profitOrLoss.toFixed(2)}`;
+  const sym = data.currencySymbol || '$';
+  const pnlFormatted = `${isProfit ? '+' : '-'}${sym}${Math.abs(data.profitOrLoss).toFixed(2)}`;
   const roi = data.startingBalance > 0
     ? ((data.profitOrLoss / data.startingBalance) * 100).toFixed(2)
     : '0.00';
@@ -186,14 +189,15 @@ export const PnLShareCardModal: React.FC<PnLShareCardModalProps> = ({
       `${isProfit ? '🟢 PROFIT' : '🔴 LOSS'}: ${pnlFormatted} (${roiFormatted} ROI)`,
       `📊 Asset: ${data.asset || 'AUD/CHF OTC'} (${data.payoutRate || 92}% Payout)`,
       `🏆 Session: ${data.winsCount}W / ${data.lossesCount}L (${data.winRate}% Win Rate)`,
-      `🏦 Ending Balance: $${data.endingBalance.toFixed(2)}`,
+      `🏦 Ending Balance: ${sym}${data.endingBalance.toFixed(2)}`,
       `⚡ Goal: ${cleanGoal}`,
+      `⚙️ Engine: ${data.engineLabel || 'Trade Manager'}`,
       `🛡️ Account: ${data.accountType} (Verified)`,
       `📅 ${data.timestamp}`,
       `━━━━━━━━━━━━━━━━━━━━━━━━━`,
       `Verified with AladdinSniper VIP Engine`,
     ].join('\n');
-  }, [data, isProfit, pnlFormatted, roiFormatted, cleanGoal]);
+  }, [data, isProfit, sym, pnlFormatted, roiFormatted, cleanGoal]);
 
   const loadImage = useCallback((src: string): Promise<HTMLImageElement | null> => {
     if (imageCacheRef.current[src]) {
@@ -435,7 +439,7 @@ export const PnLShareCardModal: React.FC<PnLShareCardModalProps> = ({
       const mItems = [
         { label: 'WIN RATE', val: `${data.winRate}%`, col: '#38bdf8' },
         { label: 'WON / LOST', val: `${data.winsCount}W / ${data.lossesCount}L`, col: '#ffffff' },
-        { label: 'ENDING BALANCE', val: `$${data.endingBalance.toFixed(2)}`, col: '#ffffff' },
+        { label: 'ENDING BALANCE', val: `${sym}${data.endingBalance.toFixed(2)}`, col: '#ffffff' },
         { label: 'CYCLE GOAL', val: cleanGoal, col: '#f59e0b' },
       ];
 
@@ -483,10 +487,10 @@ export const PnLShareCardModal: React.FC<PnLShareCardModalProps> = ({
       ctx.stroke();
 
       const secList = [
-        { label: 'Starting Deposit', val: `$${data.startingBalance.toFixed(2)}` },
+        { label: 'Starting Deposit', val: `${sym}${data.startingBalance.toFixed(2)}` },
         { label: 'Trades Executed', val: `${data.tradesCount}` },
         { label: 'Asset Payout', val: `${data.payoutRate || 92}%` },
-        { label: 'Engine', val: 'Aladdin Tiered' },
+        { label: 'Engine', val: data.engineLabel || 'Trade Manager' },
       ];
 
       const cW = gridW / 4;
@@ -624,7 +628,7 @@ export const PnLShareCardModal: React.FC<PnLShareCardModalProps> = ({
       const mItems = [
         { label: 'WIN RATE', val: `${data.winRate}%`, col: '#38bdf8' },
         { label: 'WON / LOST', val: `${data.winsCount}W / ${data.lossesCount}L`, col: '#ffffff' },
-        { label: 'ENDING BALANCE', val: `$${data.endingBalance.toFixed(2)}`, col: '#ffffff' },
+        { label: 'ENDING BALANCE', val: `${sym}${data.endingBalance.toFixed(2)}`, col: '#ffffff' },
         { label: 'CYCLE GOAL', val: cleanGoal, col: '#f59e0b' },
       ];
 
@@ -673,10 +677,10 @@ export const PnLShareCardModal: React.FC<PnLShareCardModalProps> = ({
       ctx.stroke();
 
       const secList = [
-        { label: 'Starting Deposit', val: `$${data.startingBalance.toFixed(2)}` },
+        { label: 'Starting Deposit', val: `${sym}${data.startingBalance.toFixed(2)}` },
         { label: 'Trades Executed', val: `${data.tradesCount}` },
         { label: 'Asset Payout', val: `${data.payoutRate || 92}%` },
-        { label: 'Algorithm Engine', val: 'Aladdin Tiered' },
+        { label: 'Algorithm Engine', val: data.engineLabel || 'Trade Manager' },
       ];
 
       const colStep = secW / 4;
@@ -815,7 +819,7 @@ export const PnLShareCardModal: React.FC<PnLShareCardModalProps> = ({
       const mItems = [
         { label: 'WIN RATE', val: `${data.winRate}%`, col: '#38bdf8' },
         { label: 'WON / LOST', val: `${data.winsCount}W / ${data.lossesCount}L`, col: '#ffffff' },
-        { label: 'ENDING BALANCE', val: `$${data.endingBalance.toFixed(2)}`, col: '#ffffff' },
+        { label: 'ENDING BALANCE', val: `${sym}${data.endingBalance.toFixed(2)}`, col: '#ffffff' },
         { label: 'CYCLE GOAL', val: cleanGoal, col: '#f59e0b' },
       ];
 
@@ -862,10 +866,10 @@ export const PnLShareCardModal: React.FC<PnLShareCardModalProps> = ({
       ctx.stroke();
 
       const secList = [
-        { label: 'Starting Deposit', val: `$${data.startingBalance.toFixed(2)}` },
+        { label: 'Starting Deposit', val: `${sym}${data.startingBalance.toFixed(2)}` },
         { label: 'Trades Executed', val: `${data.tradesCount}` },
         { label: 'Asset Payout', val: `${data.payoutRate || 92}%` },
-        { label: 'Algorithm Engine', val: 'Aladdin Tiered' },
+        { label: 'Algorithm Engine', val: data.engineLabel || 'Trade Manager' },
       ];
 
       const cW = gridW / 4;

@@ -1210,7 +1210,7 @@ export default function App() {
         return 'compounding';
       }
     } catch {}
-    return 'scanner';
+    return 'compounding';
   });
   const [autoAsset, setAutoAsset] = useState('EUR/USD');
   const [autoTimeframe, setAutoTimeframe] = useState('1m');

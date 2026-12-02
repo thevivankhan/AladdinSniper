@@ -12,13 +12,16 @@ import {
   ShieldCheck,
   Share2,
   Trophy,
-  AlertTriangle
+  AlertTriangle,
+  Lock
 } from 'lucide-react';
 import {
   ParadoxMode,
   ParadoxShareData,
   getParadoxModeConfig,
   getPlansForMode,
+  getParadoxSequentialState,
+  toggleParadoxStepSequential,
   exportParadoxCSV,
   exportParadoxPDF
 } from './utils/paradoxEngine';
@@ -109,6 +112,11 @@ export const ParadoxStrategy = () => {
   const activePlan = plans.find((p) => p.id === selectedPlanId) || plans[0];
   const modeCfg = getParadoxModeConfig(mode);
 
+  const seqState = useMemo(
+    () => getParadoxSequentialState(activePlan, completedSteps),
+    [activePlan, completedSteps]
+  );
+
   const stats = useMemo(() => {
     let totalProfit = 0;
     let completedCount = 0;
@@ -118,12 +126,11 @@ export const ParadoxStrategy = () => {
 
     activePlan.phases.forEach((ph, pIdx) => {
       const trades = ph.trades || [];
-      const lastKey = `${activePlan.id}-${pIdx}-${trades.length - 1}`;
-      const isPhaseDone = trades.length > 0 && !!completedSteps[lastKey];
+      const isPhaseDone = !!seqState.phaseDone[pIdx];
       if (isPhaseDone) completedPhases++;
 
       trades.forEach((amt, tIdx) => {
-        if (completedSteps[`${activePlan.id}-${pIdx}-${tIdx}`]) {
+        if (seqState.stepMap[`${pIdx}-${tIdx}`]?.isDone) {
           totalProfit += amt * payoutRate;
           totalStaked += amt;
           completedCount++;
@@ -144,12 +151,13 @@ export const ParadoxStrategy = () => {
     });
 
     return { totalProfit, completedCount, totalStaked, totalLockedProfit, completedPhases };
-  }, [activePlan, completedSteps, payoutRate]);
+  }, [activePlan, seqState, payoutRate]);
 
   const planCycles = cyclesByPlan[activePlan.id] || 0;
   const totalVaultCombined = Number((stats.totalLockedProfit + vaultedTotal).toFixed(2));
 
   const togglePhaseAccordion = (idx: number) => {
+    if (!seqState.phaseUnlocked[idx]) return;
     setActivePhases((prev) => (prev.includes(idx) ? prev.filter((p) => p !== idx) : [...prev, idx]));
   };
 
@@ -184,29 +192,28 @@ export const ParadoxStrategy = () => {
   };
 
   const toggleTradeStep = (pIdx: number, tIdx: number) => {
-    const key = `${activePlan.id}-${pIdx}-${tIdx}`;
-    const wasDone = !!completedSteps[key];
-    const nextSteps = { ...completedSteps, [key]: !wasDone };
-    const wasAllDone = activePlan.phases.every((ph, pi) =>
-      (ph.trades || []).every((_, ti) => !!completedSteps[`${activePlan.id}-${pi}-${ti}`])
-    );
-    const isNowAllDone = activePlan.phases.every((ph, pi) =>
-      (ph.trades || []).every((_, ti) => !!nextSteps[`${activePlan.id}-${pi}-${ti}`])
-    );
-    setCompletedSteps(nextSteps);
+    const wasAllDone = seqState.isPlanComplete;
+    const wasPhaseDone = !!seqState.phaseDone[pIdx];
+    const res = toggleParadoxStepSequential(activePlan, completedSteps, pIdx, tIdx);
+    if (!res.changed) return;
+
+    setCompletedSteps(res.nextSteps);
+    const nextSeq = getParadoxSequentialState(activePlan, res.nextSteps);
 
     const trades = activePlan.phases[pIdx]?.trades || [];
     const isFinalPhase = pIdx === activePlan.phases.length - 1;
     const isFinalStep = tIdx === trades.length - 1;
 
-    if (!wasAllDone && isNowAllDone) {
+    if (res.isUndo) {
+      setActivePhases((prev) => prev.filter((pi) => nextSeq.phaseUnlocked[pi]));
+    } else if (!wasAllDone && res.isPlanComplete) {
       setCyclesByPlan((prev) => ({
         ...prev,
         [activePlan.id]: (prev[activePlan.id] || 0) + 1
       }));
       setStatusNotice(`Cycle Complete! Phase ${activePlan.phases.length} cleared and logged.`);
       startTimer(`cycle_rest`, 3600, 'rest');
-    } else if (!wasDone && isFinalStep && !isFinalPhase) {
+    } else if (!wasPhaseDone && isFinalStep && !isFinalPhase) {
       setActivePhases((prev) => Array.from(new Set([...prev, pIdx + 1])));
     }
   };
@@ -250,31 +257,34 @@ export const ParadoxStrategy = () => {
       const ph = activePlan.phases[phaseIdx];
       const trades = ph.trades || [ph.start];
       const nextPh = activePlan.phases[phaseIdx + 1];
-      const phDone = trades.filter((_, ti) => !!completedSteps[`${activePlan.id}-${phaseIdx}-${ti}`]).length;
-      const phStart = trades[0] || seedAmt;
+      const isPhUnlocked = !!seqState.phaseUnlocked[phaseIdx];
+      const isPhDone = !!seqState.phaseDone[phaseIdx];
+      const phDone = trades.filter((_, ti) => !!seqState.stepMap[`${phaseIdx}-${ti}`]?.isDone).length;
+      const phStart = isPhUnlocked ? (trades[0] || seedAmt) : 0;
       const finalRet = (trades[trades.length - 1] || phStart) * (1 + payoutRate);
       const earnedProfit = trades.reduce(
-        (acc, amt, ti) => (completedSteps[`${activePlan.id}-${phaseIdx}-${ti}`] ? acc + amt * payoutRate : acc),
+        (acc, amt, ti) => (seqState.stepMap[`${phaseIdx}-${ti}`]?.isDone ? acc + amt * payoutRate : acc),
         0
       );
-      const dispProfit = phDone > 0 ? earnedProfit : finalRet - phStart;
-      const phLocked = nextPh ? Math.max(0, finalRet - nextPh.start) : Math.max(0, finalRet - phStart);
+      const phLocked = isPhDone
+        ? (nextPh ? Math.max(0, finalRet - nextPh.start) : Math.max(0, finalRet - phStart))
+        : 0;
       setShareData({
         title: `Paradox ${mode} · ${activePlan.title} (${ph.title})`,
         shareHeadline: `ALADDINSNIPER PARADOX ${mode} · PHASE ${phaseIdx + 1} REPORT`,
-        heroLabel: phDone === trades.length ? 'PHASE PROFIT SECURED' : phDone > 0 ? 'LIVE PHASE PROFIT' : 'PROJECTED PHASE GAIN',
+        heroLabel: isPhDone ? 'PHASE PROFIT SECURED' : phDone > 0 ? 'LIVE PHASE PROFIT' : isPhUnlocked ? 'PHASE IN PROGRESS' : 'PHASE LOCKED',
         seedLabel: 'Phase Start Seed',
         engineLabel: `Paradox ${mode}`,
-        profitOrLoss: Number(dispProfit.toFixed(2)),
+        profitOrLoss: Number(earnedProfit.toFixed(2)),
         startingBalance: Number(phStart.toFixed(2)),
-        endingBalance: Number((phDone > 0 ? phStart + dispProfit : finalRet).toFixed(2)),
+        endingBalance: Number((phStart + earnedProfit).toFixed(2)),
         vaultedAmount: Number(phLocked.toFixed(2)),
-        winsCount: phDone > 0 ? phDone : trades.length,
+        winsCount: phDone,
         lossesCount: 0,
-        tradesCount: phDone > 0 ? phDone : trades.length,
+        tradesCount: phDone,
         winRate: 100,
         payoutRate: payPct,
-        strategyGoal: `P${phaseIdx + 1}/${activePlan.phases.length} (${phDone}/${trades.length}T · Lock $${phLocked.toFixed(2)})`,
+        strategyGoal: `P${phaseIdx + 1}/${activePlan.phases.length} (${phDone}/${trades.length}T${isPhDone ? ` · Lock $${phLocked.toFixed(2)}` : ''})`,
         timestamp: nowLabel
       });
       return;
@@ -282,25 +292,22 @@ export const ParadoxStrategy = () => {
 
     const totalSteps = activePlan.phases.reduce((a, p) => a + (p.trades?.length || 1), 0);
     const doneSteps = stats.completedCount;
-    const lastPh = activePlan.phases[activePlan.phases.length - 1];
-    const lastTrades = lastPh?.trades || [seedAmt];
-    const targetTopRet = (lastTrades[lastTrades.length - 1] || seedAmt) * (1 + payoutRate);
-    const dispPnL = doneSteps > 0 ? stats.totalProfit : Math.max(0, targetTopRet - seedAmt);
-    const dispEnd = doneSteps > 0 ? seedAmt + stats.totalProfit + totalVaultCombined : targetTopRet;
+    const dispPnL = doneSteps > 0 ? stats.totalProfit : 0;
+    const dispEnd = doneSteps > 0 ? seedAmt + stats.totalProfit + totalVaultCombined : seedAmt;
 
     setShareData({
       title: `Paradox ${mode} · ${activePlan.title}`,
       shareHeadline: `ALADDINSNIPER PARADOX ${mode} MASTER REPORT`,
-      heroLabel: doneSteps > 0 ? 'PARADOX EARNED PROFIT' : 'PROJECTED FULL CYCLE GAIN',
+      heroLabel: doneSteps > 0 ? 'PARADOX EARNED PROFIT' : 'STEP 1 ACTIVE · SEQUENTIAL LOCK',
       seedLabel: 'Phase 1 Seed',
       engineLabel: `Paradox ${mode} (${modeCfg.phasesCount}×${modeCfg.stepsPerPhase})`,
       profitOrLoss: Number(dispPnL.toFixed(2)),
       startingBalance: Number(seedAmt.toFixed(2)),
       endingBalance: Number(dispEnd.toFixed(2)),
       vaultedAmount: totalVaultCombined,
-      winsCount: doneSteps > 0 ? doneSteps : totalSteps,
+      winsCount: doneSteps,
       lossesCount: 0,
-      tradesCount: doneSteps > 0 ? doneSteps : totalSteps,
+      tradesCount: doneSteps,
       winRate: 100,
       payoutRate: payPct,
       strategyGoal: `${doneSteps}/${totalSteps}T · Cycles ×${planCycles}`,
@@ -508,48 +515,57 @@ export const ParadoxStrategy = () => {
       {/* Phase Roadmap */}
       <div className="flex flex-col gap-3">
         {activePlan.phases.map((phase, pIdx) => {
-          const isOpen = activePhases.includes(pIdx);
+          const isPhaseUnlocked = !!seqState.phaseUnlocked[pIdx];
+          const isPhaseDone = !!seqState.phaseDone[pIdx];
+          const isOpen = isPhaseUnlocked && activePhases.includes(pIdx);
           const trades = phase.trades || [];
-          const doneCount = trades.filter((_, ti) => !!completedSteps[`${activePlan.id}-${pIdx}-${ti}`]).length;
-          const isPhaseDone = trades.length > 0 && doneCount === trades.length;
+          const doneCount = trades.filter((_, ti) => !!seqState.stepMap[`${pIdx}-${ti}`]?.isDone).length;
           const finalRet = (trades[trades.length - 1] || phase.start) * (1 + payoutRate);
           const nextPh = activePlan.phases[pIdx + 1];
           const lockAmt = nextPh ? Math.max(0, finalRet - nextPh.start) : Math.max(0, finalRet - (trades[0] || phase.start));
 
           return (
-            <div key={`${activePlan.id}-${pIdx}`} className="bg-[#0f121b] border border-white/10 rounded-xl overflow-hidden">
+            <div key={`${activePlan.id}-${pIdx}`} className={`border rounded-xl overflow-hidden ${isPhaseUnlocked ? 'bg-[#0f121b] border-white/10' : 'bg-[#0b0e16]/75 border-white/5 opacity-80'}`}>
               <div
                 onClick={() => togglePhaseAccordion(pIdx)}
-                className="flex items-center justify-between p-4 cursor-pointer hover:bg-white/[0.02] transition-colors"
+                className={`flex items-center justify-between p-4 transition-colors ${isPhaseUnlocked ? 'cursor-pointer hover:bg-white/[0.02]' : 'cursor-not-allowed'}`}
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div
                     className={`w-8 h-8 rounded-lg flex items-center justify-center border text-xs font-bold shrink-0 ${
                       isPhaseDone
                         ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400'
-                        : 'bg-black/40 border-white/10 text-zinc-400'
+                        : isPhaseUnlocked
+                          ? 'bg-cyan-500/15 border-cyan-500/40 text-cyan-300'
+                          : 'bg-black/40 border-white/10 text-zinc-500'
                     }`}
                   >
-                    {isPhaseDone ? <CheckCircle2 className="w-4 h-4" /> : pIdx + 1}
+                    {isPhaseDone ? <CheckCircle2 className="w-4 h-4" /> : !isPhaseUnlocked ? <Lock className="w-3.5 h-3.5" /> : pIdx + 1}
                   </div>
                   <div className="min-w-0">
                     <div className="text-sm font-bold text-white truncate">
-                      {phase.title} · Start ${phase.start.toFixed(2)}
+                      {isPhaseUnlocked ? `${phase.title} · Start $${phase.start.toFixed(2)}` : `${phase.title} · Locked`}
                     </div>
                     <div className="text-xs text-zinc-400 font-mono tabular-nums">
-                      {doneCount}/{trades.length} Trades · Vault Lock +${lockAmt.toFixed(2)}
+                      {!isPhaseUnlocked
+                        ? `Complete Phase ${pIdx} to unlock`
+                        : isPhaseDone
+                          ? `${doneCount}/${trades.length} Trades · Vault Lock +$${lockAmt.toFixed(2)}`
+                          : `${doneCount}/${trades.length} Trades · Step-by-Step Unlock`}
                     </div>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
-                  <button
-                    onClick={() => openShareModal(pIdx)}
-                    className="p-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-amber-300"
-                    title="Share Phase P&L"
-                  >
-                    <Share2 className="w-3.5 h-3.5" />
-                  </button>
+                  {isPhaseUnlocked && (
+                    <button
+                      onClick={() => openShareModal(pIdx)}
+                      className="p-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-amber-300"
+                      title="Share Phase P&L"
+                    >
+                      <Share2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                   <a
                     href={POCKET_OPTION_AFFILIATE_URL}
                     target="_blank"
@@ -558,9 +574,11 @@ export const ParadoxStrategy = () => {
                   >
                     <Zap className="w-3.5 h-3.5" /> Trade Now
                   </a>
-                  <button onClick={() => togglePhaseAccordion(pIdx)} className="p-1 text-zinc-400">
-                    {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                  </button>
+                  {isPhaseUnlocked && (
+                    <button onClick={() => togglePhaseAccordion(pIdx)} className="p-1 text-zinc-400">
+                      {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -574,27 +592,48 @@ export const ParadoxStrategy = () => {
                   >
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                       {trades.map((stake, tIdx) => {
-                        const isDone = !!completedSteps[`${activePlan.id}-${pIdx}-${tIdx}`];
+                        const meta = seqState.stepMap[`${pIdx}-${tIdx}`];
+                        const isDone = !!meta?.isDone;
+                        const isCurrent = !!meta?.isCurrent;
+                        const isLocked = !!meta?.isLocked;
                         const prof = stake * payoutRate;
                         const ret = stake + prof;
                         return (
                           <button
                             key={tIdx}
-                            onClick={() => toggleTradeStep(pIdx, tIdx)}
+                            type="button"
+                            disabled={isLocked}
+                            onClick={() => !isLocked && toggleTradeStep(pIdx, tIdx)}
                             className={`p-3 rounded-lg border text-left transition-colors ${
                               isDone
-                                ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-200'
-                                : 'bg-black/50 border-white/10 hover:border-white/25 text-zinc-200'
+                                ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-200 cursor-pointer'
+                                : isCurrent
+                                  ? 'bg-cyan-500/10 border-cyan-500/50 text-white cursor-pointer'
+                                  : 'bg-black/60 border-white/5 text-zinc-500 opacity-60 cursor-not-allowed'
                             }`}
                           >
                             <div className="flex items-center justify-between text-xs text-zinc-400 mb-1">
                               <span>Step {tIdx + 1}</span>
-                              <span>{isDone ? 'PAID' : 'PENDING'}</span>
+                              <span className="inline-flex items-center gap-1">
+                                {isLocked && <Lock className="w-3 h-3" />}
+                                {isDone ? 'PAID' : isCurrent ? 'ACTIVE' : 'LOCKED'}
+                              </span>
                             </div>
-                            <div className="text-base font-mono font-bold tabular-nums">${stake.toFixed(2)}</div>
-                            <div className="text-xs font-mono text-emerald-400 tabular-nums">
-                              +${prof.toFixed(2)} {'->'} ${ret.toFixed(2)}
-                            </div>
+                            {isLocked ? (
+                              <>
+                                <div className="text-base font-mono font-bold tabular-nums text-zinc-500">$••••</div>
+                                <div className="text-xs font-mono text-zinc-600 tabular-nums">
+                                  Complete Step {tIdx} to unlock
+                                </div>
+                              </>
+                            ) : (
+                              <>
+                                <div className="text-base font-mono font-bold tabular-nums">${stake.toFixed(2)}</div>
+                                <div className="text-xs font-mono text-emerald-400 tabular-nums">
+                                  +${prof.toFixed(2)} {'->'} ${ret.toFixed(2)}
+                                </div>
+                              </>
+                            )}
                           </button>
                         );
                       })}
