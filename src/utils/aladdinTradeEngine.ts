@@ -100,7 +100,7 @@ export interface TradeManagerPlanMetrics {
 
 export interface TradeManagerSimulationStep {
   step: number;
-  result: 'WIN' | 'LOSS';
+  result: 'WIN' | 'LOSS' | 'TIE';
   stake: number;
   grossReturn: number;
   pocketed: number;
@@ -324,7 +324,7 @@ export class AladdinTradeEngine {
     stopLossPercent?: number;
     reinvestPercent?: number;
     peakResetMT?: boolean;
-    results: Array<'WIN' | 'LOSS'>;
+    results: Array<'WIN' | 'LOSS' | 'TIE'>;
   }): TradeManagerLiveState {
     const initialCapital = Math.max(0, params.initialCapital || 0);
     const totalTrades = Math.max(2, Math.min(100, Math.round(params.totalTrades || 20)));
@@ -365,6 +365,22 @@ export class AladdinTradeEngine {
       let grossReturn = 0;
       let pocketed = 0;
       let newBalance = balance;
+
+      if (res === 'TIE') {
+        steps.push({
+          step: idx + 1,
+          result: 'TIE',
+          stake,
+          grossReturn: 0,
+          pocketed: 0,
+          balanceAfter: balance,
+          peakBalanceAfter: peakBalance,
+          cycleLossesAfter: cycleLosses,
+          cycleWinsAfter: cycleWins,
+          runningWinRate: eventsWon + eventsLost > 0 ? eventsWon / (eventsWon + eventsLost) : 0,
+        });
+        continue;
+      }
 
       if (res === 'WIN') {
         eventsWon += 1;
@@ -528,12 +544,39 @@ export class AladdinTradeEngine {
     currency = 'USD',
   }: ScheduleMatrixPresetParams): ScheduleMatrixResult {
     const presets: Record<string, { totalTrades: number; winsNeeded: number }> = {
+      '6/1': { totalTrades: 6, winsNeeded: 1 },
+      '6/2': { totalTrades: 6, winsNeeded: 2 },
+      '7/1': { totalTrades: 7, winsNeeded: 1 },
+      '7/2': { totalTrades: 7, winsNeeded: 2 },
+      '8/1': { totalTrades: 8, winsNeeded: 1 },
+      '8/2': { totalTrades: 8, winsNeeded: 2 },
+      '9/1': { totalTrades: 9, winsNeeded: 1 },
+      '9/2': { totalTrades: 9, winsNeeded: 2 },
+      '10/1': { totalTrades: 10, winsNeeded: 1 },
       '10/2': { totalTrades: 10, winsNeeded: 2 },
       '10/3': { totalTrades: 10, winsNeeded: 3 },
       '10/4': { totalTrades: 10, winsNeeded: 4 },
+      '11/1': { totalTrades: 11, winsNeeded: 1 },
+      '11/2': { totalTrades: 11, winsNeeded: 2 },
+      '12/1': { totalTrades: 12, winsNeeded: 1 },
       '12/2': { totalTrades: 12, winsNeeded: 2 },
       '12/3': { totalTrades: 12, winsNeeded: 3 },
+      '13/1': { totalTrades: 13, winsNeeded: 1 },
+      '13/2': { totalTrades: 13, winsNeeded: 2 },
+      '14/1': { totalTrades: 14, winsNeeded: 1 },
       '14/2': { totalTrades: 14, winsNeeded: 2 },
+      '15/1': { totalTrades: 15, winsNeeded: 1 },
+      '15/2': { totalTrades: 15, winsNeeded: 2 },
+      '16/1': { totalTrades: 16, winsNeeded: 1 },
+      '16/2': { totalTrades: 16, winsNeeded: 2 },
+      '17/1': { totalTrades: 17, winsNeeded: 1 },
+      '17/2': { totalTrades: 17, winsNeeded: 2 },
+      '18/1': { totalTrades: 18, winsNeeded: 1 },
+      '18/2': { totalTrades: 18, winsNeeded: 2 },
+      '19/1': { totalTrades: 19, winsNeeded: 1 },
+      '19/2': { totalTrades: 19, winsNeeded: 2 },
+      '20/1': { totalTrades: 20, winsNeeded: 1 },
+      '20/2': { totalTrades: 20, winsNeeded: 2 },
       '20/4': { totalTrades: 20, winsNeeded: 4 },
     };
 

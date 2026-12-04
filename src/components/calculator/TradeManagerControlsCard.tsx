@@ -7,9 +7,6 @@ import {
   Bell,
   ToggleLeft,
   ToggleRight,
-  ChevronUp,
-  ChevronDown,
-  RotateCcw,
 } from 'lucide-react';
 import {
   TRADE_MANAGER_CURRENCIES,
@@ -36,8 +33,6 @@ interface TradeManagerControlsCardProps {
     estAccountGainPercent: number;
     estCapitalFinal: number;
   };
-  sessionCounter: number;
-  setSessionCounter: React.Dispatch<React.SetStateAction<number>>;
   sessionEndAlert: boolean;
   setSessionEndAlert: (v: boolean) => void;
   lowTradeAlert: boolean;
@@ -66,8 +61,6 @@ export const TradeManagerControlsCard: React.FC<TradeManagerControlsCardProps> =
   dailyGoalFormat,
   setDailyGoalFormat,
   dailyGoals,
-  sessionCounter,
-  setSessionCounter,
   sessionEndAlert,
   setSessionEndAlert,
   lowTradeAlert,
@@ -322,52 +315,7 @@ export const TradeManagerControlsCard: React.FC<TradeManagerControlsCardProps> =
         </div>
       </div>
 
-      {/* 4. Session Counter */}
-      <div className="bg-[#121826] border border-[#1b2233] p-2.5 rounded-[3px] flex items-center justify-between gap-2">
-        <div>
-          <span className="text-[9px] font-black uppercase text-slate-500 block">
-            Session Counter
-          </span>
-          <span className="text-base font-mono font-black text-white">{sessionCounter}</span>
-        </div>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => {
-              playClick();
-              setSessionCounter((c) => c + 1);
-            }}
-            className="px-2 py-1 rounded-[2px] bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-[10px] font-mono font-bold flex items-center gap-0.5 cursor-pointer"
-          >
-            <ChevronUp className="w-3 h-3" />
-            <span>UP</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              playClick();
-              setSessionCounter((c) => Math.max(0, c - 1));
-            }}
-            className="px-2 py-1 rounded-[2px] bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-[10px] font-mono font-bold flex items-center gap-0.5 cursor-pointer"
-          >
-            <ChevronDown className="w-3 h-3" />
-            <span>DOWN</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              playClick();
-              setSessionCounter(0);
-            }}
-            className="px-2 py-1 rounded-[2px] bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 text-[10px] font-mono font-bold flex items-center gap-0.5 cursor-pointer"
-          >
-            <RotateCcw className="w-3 h-3" />
-            <span>RESET</span>
-          </button>
-        </div>
-      </div>
-
-      {/* 5. 5 Sheet Automation & Alert Switches */}
+      {/* 4. 5 Sheet Automation & Alert Switches */}
       <div className="bg-[#121826] border border-[#1b2233] p-2.5 rounded-[3px] space-y-1.5">
         <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1 mb-1">
           <Bell className="w-3 h-3 text-cyan-400" />

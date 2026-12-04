@@ -617,7 +617,24 @@
       lowTradeAlert: true,
       autoCopyBalance: true,
       autoLogSession: true,
-      autoCountSession: true
+      autoCountSession: true,
+      hideIdNumber: false,
+      miniLogEnabled: true,
+      dynamicStaking: false,
+      autoContinue: false,
+      testMode: false
+    },
+    isPaused: false,
+    compactMode: false,
+    heroDisplayMode: 'NEXT_STAKE', // 'NEXT_STAKE' | 'TODAYS_PROFIT'
+    celebrationStyle: 'sparkles', // 'sparkles' | 'retro_future' | 'golden_royal' | 'rockets' | 'dolls' | 'arcade'
+    goalsConfig: {
+      profitTargetAmount: 100,
+      profitTargetOn: false,
+      stopLossPercent: 20,
+      stopLossOn: false,
+      runStartBalance: null,
+      runStartedAt: null
     },
     calendarMonth: new Date().getMonth(),
     calendarYear: new Date().getFullYear(),
@@ -896,11 +913,26 @@
             lowTradeAlert: true,
             autoCopyBalance: true,
             autoLogSession: true,
-            autoCountSession: true
+            autoCountSession: true,
+            hideIdNumber: false,
+            miniLogEnabled: true,
+            dynamicStaking: false,
+            autoContinue: false,
+            testMode: false
           };
           const loadedToggles = (st.tmState.toggles && typeof st.tmState.toggles === 'object')
             ? { ...defaultToggles, ...st.tmState.toggles }
             : defaultToggles;
+          const loadedGoals = (st.tmState.goalsConfig && typeof st.tmState.goalsConfig === 'object')
+            ? {
+                profitTargetAmount: Math.max(1, Number(st.tmState.goalsConfig.profitTargetAmount) || 100),
+                profitTargetOn: !!st.tmState.goalsConfig.profitTargetOn,
+                stopLossPercent: Math.max(1, Math.min(95, Number(st.tmState.goalsConfig.stopLossPercent) || 20)),
+                stopLossOn: !!st.tmState.goalsConfig.stopLossOn,
+                runStartBalance: st.tmState.goalsConfig.runStartBalance != null ? Number(st.tmState.goalsConfig.runStartBalance) : null,
+                runStartedAt: st.tmState.goalsConfig.runStartedAt || null
+              }
+            : { ...tmState.goalsConfig };
           const loadedProfiles = (st.tmState.profiles && typeof st.tmState.profiles === 'object')
             ? { DEMO: st.tmState.profiles.DEMO || null, REAL: st.tmState.profiles.REAL || null }
             : { DEMO: null, REAL: null };
@@ -912,6 +944,11 @@
             engineMode: rawEngineMode === 'ALADDIN_TIERED' ? 'ALADDIN_DP' : rawEngineMode,
             dpDefaultMigratedV8: true,
             toggles: loadedToggles,
+            goalsConfig: loadedGoals,
+            isPaused: !!st.tmState.isPaused,
+            compactMode: !!st.tmState.compactMode,
+            heroDisplayMode: st.tmState.heroDisplayMode === 'TODAYS_PROFIT' ? 'TODAYS_PROFIT' : 'NEXT_STAKE',
+            celebrationStyle: st.tmState.celebrationStyle || 'sparkles',
             profiles: loadedProfiles,
             stopLossPercent: typeof st.tmState.stopLossPercent === 'number' ? Math.max(0, Math.min(100, st.tmState.stopLossPercent)) : 20,
             reinvestPercent: typeof st.tmState.reinvestPercent === 'number' ? Math.max(10, Math.min(100, st.tmState.reinvestPercent)) : 100,
@@ -1129,8 +1166,11 @@
   let tmRootEl, chRootEl, pxRootEl, toolsRootEl, dockActionHostEl, dockAutoTag;
   let tmCopyFeedback = false;
   let tmCopyTimer = null;
+  let tmSettingsCopied = false;
+  let tmSettingsCopyTimer = null;
   let tmCounterPushDir = null;
   let tmCounterPushTimer = null;
+  let pauseBtnEl, compactBtnEl, testBadgeEl;
   let fwOverlayEl, shareOverlayEl;
   let isDragging = false, isResizing = false;
 
@@ -5264,6 +5304,24 @@
       soundTone: 'zen', btnBg: 'linear-gradient(90deg, #ec4899, #e11d48)', btnCol: '#fff',
       palettes: [['#ec4899', '#f43f5e', '#fb7185', '#fef08a'], ['#10b981', '#34d399', '#a78bfa', '#ffffff']]
     },
+    sparkles: {
+      id: 'sparkles', label: 'Sparkles', icon: '✨',
+      bg: 'linear-gradient(180deg, #161307 0%, #0d0a04 55%, #040301 100%)',
+      border: 'rgba(251, 191, 36, 0.5)', accent: '#fde047',
+      badge: 'SPARKLES CELEBRATION', title: 'TARGET ACHIEVED',
+      tagline: 'Disciplined sniper execution hit your profit target with sparkles.',
+      soundTone: 'sniper', btnBg: 'linear-gradient(90deg, #f59e0b, #eab308)', btnCol: '#000',
+      palettes: [['#fde047', '#f59e0b', '#34d399', '#ffffff'], ['#fbbf24', '#fef08a', '#38bdf8', '#ffffff']]
+    },
+    retro_future: {
+      id: 'retro_future', label: 'Retro Future', icon: '🌆',
+      bg: 'linear-gradient(180deg, #1b0729 0%, #0d0720 55%, #05020e 100%)',
+      border: 'rgba(232, 121, 249, 0.52)', accent: '#e879f9',
+      badge: 'RETRO FUTURE OVERDRIVE', title: 'SESSION SECURED',
+      tagline: 'Neon horizon locked in. Precision compounding complete.',
+      soundTone: 'cyberpunk', btnBg: 'linear-gradient(90deg, #d946ef, #06b6d4)', btnCol: '#fff',
+      palettes: [['#e879f9', '#22d3ee', '#f43f5e', '#ffffff'], ['#06b6d4', '#a855f7', '#fbbf24', '#ffffff']]
+    },
     arcade: {
       id: 'arcade', label: '8-Bit Arcade', icon: '👾',
       bg: 'linear-gradient(180deg, #0f0920 0%, #080514 55%, #040209 100%)',
@@ -5274,7 +5332,7 @@
       palettes: [['#06b6d4', '#22d3ee', '#ec4899', '#facc15'], ['#a855f7', '#d946ef', '#facc15', '#ffffff']]
     }
   };
-  const CELEBRATION_VARIANT_CYCLE = ['golden_royal', 'rockets', 'dolls', 'arcade'];
+  const CELEBRATION_VARIANT_CYCLE = ['sparkles', 'retro_future', 'golden_royal', 'rockets', 'dolls', 'arcade'];
 
   function createAudioMasterChain(ctx, volume) {
     const masterGain = ctx.createGain();
@@ -6350,13 +6408,35 @@
     generateScheduleMatrix({ preset = '14/2', capital = 100, payoutPercent = 92, totalTrades, winsNeeded, minStake = 1.0 }) {
       const presets = {
         '6/1': { totalTrades: 6, winsNeeded: 1 },
+        '6/2': { totalTrades: 6, winsNeeded: 2 },
         '7/1': { totalTrades: 7, winsNeeded: 1 },
+        '7/2': { totalTrades: 7, winsNeeded: 2 },
         '8/1': { totalTrades: 8, winsNeeded: 1 },
+        '8/2': { totalTrades: 8, winsNeeded: 2 },
         '9/1': { totalTrades: 9, winsNeeded: 1 },
+        '9/2': { totalTrades: 9, winsNeeded: 2 },
         '10/1': { totalTrades: 10, winsNeeded: 1 },
         '10/2': { totalTrades: 10, winsNeeded: 2 },
+        '11/1': { totalTrades: 11, winsNeeded: 1 },
+        '11/2': { totalTrades: 11, winsNeeded: 2 },
+        '12/1': { totalTrades: 12, winsNeeded: 1 },
         '12/2': { totalTrades: 12, winsNeeded: 2 },
-        '14/2': { totalTrades: 14, winsNeeded: 2 }
+        '13/1': { totalTrades: 13, winsNeeded: 1 },
+        '13/2': { totalTrades: 13, winsNeeded: 2 },
+        '14/1': { totalTrades: 14, winsNeeded: 1 },
+        '14/2': { totalTrades: 14, winsNeeded: 2 },
+        '15/1': { totalTrades: 15, winsNeeded: 1 },
+        '15/2': { totalTrades: 15, winsNeeded: 2 },
+        '16/1': { totalTrades: 16, winsNeeded: 1 },
+        '16/2': { totalTrades: 16, winsNeeded: 2 },
+        '17/1': { totalTrades: 17, winsNeeded: 1 },
+        '17/2': { totalTrades: 17, winsNeeded: 2 },
+        '18/1': { totalTrades: 18, winsNeeded: 1 },
+        '18/2': { totalTrades: 18, winsNeeded: 2 },
+        '19/1': { totalTrades: 19, winsNeeded: 1 },
+        '19/2': { totalTrades: 19, winsNeeded: 2 },
+        '20/1': { totalTrades: 20, winsNeeded: 1 },
+        '20/2': { totalTrades: 20, winsNeeded: 2 }
       };
       const cfg = (totalTrades && winsNeeded) ? { totalTrades, winsNeeded } : (presets[preset] || presets['14/2']);
       const payout = Math.max(0.1, payoutPercent / 100);
@@ -6761,13 +6841,128 @@
     };
   }
 
+  function formatTMMoneyMask(val, curSym) {
+    const sym = curSym || getTMCurrencyInfo().symbol;
+    if (tmState.toggles && tmState.toggles.hideIdNumber) {
+      return `${sym}••••.••`;
+    }
+    return `${sym}${Number(val || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+
+  function toggleGoalProfitTarget() {
+    const gc = tmState.goalsConfig || { profitTargetAmount: 100, profitTargetOn: false, stopLossPercent: 20, stopLossOn: false, runStartBalance: null, runStartedAt: null };
+    const nextOn = !gc.profitTargetOn;
+    const liveBal = Math.max(0.01, Number(tmState.currentBalance) || Number(tmState.balance) || 100);
+    if (nextOn && !gc.profitTargetOn && !gc.stopLossOn) {
+      gc.runStartBalance = liveBal;
+      gc.runStartedAt = new Date().toISOString();
+    } else if (!nextOn && !gc.stopLossOn) {
+      gc.runStartBalance = null;
+      gc.runStartedAt = null;
+    }
+    gc.profitTargetOn = nextOn;
+    tmState.goalsConfig = gc;
+    savePersistedState();
+    renderTradeManager();
+  }
+
+  function toggleGoalStopLoss() {
+    const gc = tmState.goalsConfig || { profitTargetAmount: 100, profitTargetOn: false, stopLossPercent: 20, stopLossOn: false, runStartBalance: null, runStartedAt: null };
+    const nextOn = !gc.stopLossOn;
+    const liveBal = Math.max(0.01, Number(tmState.currentBalance) || Number(tmState.balance) || 100);
+    if (nextOn && !gc.profitTargetOn && !gc.stopLossOn) {
+      gc.runStartBalance = liveBal;
+      gc.runStartedAt = new Date().toISOString();
+    } else if (!nextOn && !gc.profitTargetOn) {
+      gc.runStartBalance = null;
+      gc.runStartedAt = null;
+    }
+    gc.stopLossOn = nextOn;
+    tmState.goalsConfig = gc;
+    savePersistedState();
+    renderTradeManager();
+  }
+
+  function resetGoalRun() {
+    tmState.goalsConfig = {
+      ...(tmState.goalsConfig || { profitTargetAmount: 100, stopLossPercent: 20 }),
+      profitTargetOn: false,
+      stopLossOn: false,
+      runStartBalance: null,
+      runStartedAt: null
+    };
+    savePersistedState();
+    renderTradeManager();
+    showNotification('Goal run stopped & cleared', 'success');
+  }
+
+  function shareTMSettingsToClipboard() {
+    const sym = getTMCurrencyInfo().symbol;
+    const gc = tmState.goalsConfig || {};
+    const summary = [
+      'Aladdin PocketSniper v2.0 Setup',
+      `Engine: ${tmState.engineMode} (${tmState.tradesAllowed}T/${tmState.winsNeeded}W)`,
+      `Capital: ${sym}${Number(tmState.balance).toFixed(2)} | Payout: ${tmState.payoutRate}%`,
+      `Goal Target: ${gc.profitTargetOn ? `${sym}${gc.profitTargetAmount}` : 'Off'} | Stop Loss: ${gc.stopLossOn ? `${gc.stopLossPercent}%` : 'Off'}`,
+      `Celebration: ${tmState.celebrationStyle === 'retro_future' ? 'Retro Future' : 'Sparkles'}`
+    ].join(' | ');
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(summary).catch(() => {});
+      }
+    } catch {}
+    tmSettingsCopied = true;
+    if (tmSettingsCopyTimer) clearTimeout(tmSettingsCopyTimer);
+    tmSettingsCopyTimer = setTimeout(() => { tmSettingsCopied = false; renderTradeManager(); }, 1800);
+    renderTradeManager();
+    showNotification('Settings copied to clipboard!', 'success');
+  }
+
+  function syncHeaderV2State() {
+    try {
+      const paused = !!tmState.isPaused;
+      const compact = !!tmState.compactMode;
+      const isTest = !!(tmState.toggles && tmState.toggles.testMode);
+      if (card) card.classList.toggle('al-compact', compact);
+      if (pauseBtnEl) {
+        pauseBtnEl.textContent = paused ? '▶' : '⏸';
+        pauseBtnEl.classList.toggle('al-paused', paused);
+        pauseBtnEl.title = paused ? 'Resume Bot' : 'Pause Bot';
+      }
+      if (compactBtnEl) {
+        compactBtnEl.textContent = compact ? '⬜' : '―';
+        compactBtnEl.classList.toggle('al-compact-on', compact);
+        compactBtnEl.title = compact ? 'Restore Full HUD' : 'Compact Mode';
+      }
+      if (testBadgeEl) {
+        testBadgeEl.style.display = isTest ? 'inline-flex' : 'none';
+      }
+      const curSym = getTMCurrencyInfo().symbol;
+      const isHidden = !!(tmState.toggles && tmState.toggles.hideIdNumber);
+      if (poBalance !== null) {
+        const balStr = isHidden
+          ? `${curSym}••••.••`
+          : `${curSym}${poBalance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        if (balanceVal) balanceVal.textContent = balStr;
+        if (syncPill) syncPill.textContent = balStr;
+        if (miniBal) miniBal.textContent = isHidden ? `${curSym}••` : (poBalance >= 1000 ? `${curSym}${(poBalance / 1000).toFixed(1)}k` : `${curSym}${poBalance.toFixed(0)}`);
+      }
+    } catch {}
+  }
+
   function getTMComputed() {
-    const toggles = tmState.toggles || {
+    const toggles = {
       sessionEndAlert: true,
       lowTradeAlert: true,
       autoCopyBalance: true,
       autoLogSession: true,
-      autoCountSession: true
+      autoCountSession: true,
+      hideIdNumber: false,
+      miniLogEnabled: true,
+      dynamicStaking: false,
+      autoContinue: false,
+      testMode: false,
+      ...(tmState.toggles || {})
     };
     const curInfo = getTMCurrencyInfo(tmState.currency);
     const minTradeUnit = getTMBrokerMinTrade(tmState.currency);
@@ -6863,12 +7058,14 @@
       else break;
     }
 
+    const isDynStaking = !!(toggles && toggles.dynamicStaking);
+    const dpStakeCalcBal = isDynStaking ? Math.max(cycleBal, curBal) : cycleBal;
     const dpStakeInfo = tmState.sessionActive
       ? AladdinTradeEngine.calculateDPStake({
           totalTrades: tmState.tradesAllowed,
           winsNeeded: tmState.winsNeeded,
           payoutPercent: tmState.payoutRate,
-          currentBalance: cycleBal,
+          currentBalance: dpStakeCalcBal,
           tradesDone: activeTrades.length,
           winsAchieved: winsCount,
           minStake: minTradeUnit,
@@ -7139,6 +7336,35 @@
     const totalLost = tmState.sessionLogs.filter(s => s.profitOrLoss <= 0).length;
     const winRate = tmState.sessionLogs.length > 0 ? Math.round((totalWon / tmState.sessionLogs.length) * 100) : 100;
 
+    // Live Today's Profit & Goals Run Stats (PocketSniper v2.0)
+    const liveTodaysProfit = Number((todayProfit + (tmState.sessionActive && !(toggles && toggles.testMode) ? currentPL : 0)).toFixed(2));
+    const gc = tmState.goalsConfig || {
+      profitTargetAmount: 100,
+      profitTargetOn: false,
+      stopLossPercent: 20,
+      stopLossOn: false,
+      runStartBalance: null
+    };
+    const ptOn = !!gc.profitTargetOn;
+    const slOn = !!gc.stopLossOn;
+    const runActive = ptOn || slOn;
+    const startedFrom = runActive ? Math.max(0.01, Number(gc.runStartBalance) || startBal) : null;
+    const ptAmt = Math.max(1, Number(gc.profitTargetAmount) || 100);
+    const goalSlPct = Math.max(1, Math.min(95, Number(gc.stopLossPercent) || 20));
+    const accountGainPct = (runActive && ptOn && startedFrom > 0) ? Number(((ptAmt / startedFrom) * 100).toFixed(2)) : null;
+    const capitalFinal = (runActive && ptOn && startedFrom !== null) ? Number((startedFrom + ptAmt).toFixed(2)) : null;
+    const goalStopLossAt = (runActive && slOn && startedFrom !== null) ? Number(Math.max(0, startedFrom * (1 - goalSlPct / 100)).toFixed(2)) : null;
+    const madeSoFar = (runActive && startedFrom !== null) ? Number((curBal - startedFrom).toFixed(2)) : null;
+    const stillToGo = (runActive && ptOn && madeSoFar !== null) ? Number(Math.max(0, ptAmt - madeSoFar).toFixed(2)) : null;
+    const isProfitGoalHit = !!(runActive && ptOn && madeSoFar !== null && madeSoFar >= ptAmt);
+    const isGoalStopLossHit = !!(runActive && slOn && goalStopLossAt !== null && curBal <= goalStopLossAt);
+    let goalProgressPct = 0;
+    if (runActive && ptOn && ptAmt > 0 && madeSoFar !== null) {
+      goalProgressPct = Math.max(0, Math.min(100, (madeSoFar / ptAmt) * 100));
+    } else if (runActive && slOn && goalStopLossAt !== null && startedFrom !== null && startedFrom > goalStopLossAt) {
+      goalProgressPct = Math.max(0, Math.min(100, ((curBal - goalStopLossAt) / (startedFrom - goalStopLossAt)) * 100));
+    }
+
     return {
       isParadoxEngine,
       paradoxCtx,
@@ -7161,6 +7387,7 @@
       winsLeft,
       tradesRemaining,
       currentPL,
+      liveTodaysProfit,
       consecutiveLosses: consL,
       aladdinDPStake,
       aladdinScheduleMatrix,
@@ -7171,6 +7398,22 @@
       whatIfLossStake,
       liveLedgerRows,
       toggles,
+      goalsStats: {
+        runActive,
+        ptOn,
+        slOn,
+        ptAmt,
+        slPct: goalSlPct,
+        startedFrom,
+        accountGainPct,
+        capitalFinal,
+        stopLossAt: goalStopLossAt,
+        madeSoFar,
+        stillToGo,
+        isProfitGoalHit,
+        isGoalStopLossHit,
+        progressPct: goalProgressPct
+      },
       dailyGoals: {
         targetValue: goalRawVal,
         format: goalFmt,
@@ -7284,11 +7527,12 @@
     tmState.lastEndReason = reason;
     const c = getTMComputed();
     const toggles = c.toggles;
+    const isTest = !!(toggles && toggles.testMode);
     const pl = Number((endBal - tmState.sessionStartBalance).toFixed(2));
     const won = tradesList.filter(t => t.result === 'WIN').length;
     const lost = tradesList.filter(t => t.result === 'LOSS').length;
 
-    const shouldLog = opts.forceLog || toggles.autoLogSession !== false;
+    const shouldLog = !isTest && (opts.forceLog || toggles.autoLogSession !== false);
     if (shouldLog) {
       const logged = createTMSessionLogEntry(c, endBal, tradesList, reason);
       tmState.sessionLogs.unshift(logged);
@@ -7305,14 +7549,15 @@
       tmState.balance = endBal;
     }
 
+    const willAutoContinue = !!(toggles.autoContinue && reason === 'TARGET' && !isTest);
     tmState.lastCompletedProfit = pl;
-    tmState.showCompleteModal = true;
+    tmState.showCompleteModal = !willAutoContinue;
     savePersistedState();
 
     // Check Daily Goal completion after logging
     const postComp = getTMComputed();
     const todayStr = new Date().toISOString().slice(0, 10);
-    if (postComp.dailyGoals.goalReached && tmState.dailyGoalAlertedDate !== todayStr) {
+    if (!isTest && postComp.dailyGoals.goalReached && tmState.dailyGoalAlertedDate !== todayStr) {
       tmState.dailyGoalAlertedDate = todayStr;
       savePersistedState();
       setTimeout(() => {
@@ -7336,7 +7581,7 @@
         playSoundEffect('loss', toolsState.soundVolume, toolsState.toneStyle);
       } else {
         showNotification(
-          pl >= 0 ? `SESSION END: +${sym}${pl.toFixed(2)}` : `SESSION END: -${sym}${Math.abs(pl).toFixed(2)}`,
+          `${isTest ? 'TEST ' : ''}SESSION END: ${pl >= 0 ? `+${sym}${pl.toFixed(2)}` : `-${sym}${Math.abs(pl).toFixed(2)}`}`,
           pl >= 0 ? 'success' : 'error'
         );
       }
@@ -7345,7 +7590,9 @@
     if (!isNegativeStop && (pl > 0 || won > 0) && toggles.sessionEndAlert !== false) {
       const totalTrades = won + lost;
       const winRate = totalTrades > 0 ? Math.round((won / totalTrades) * 100) : 100;
+      const chosenVariant = tmState.celebrationStyle || toolsState.fireworksVariant || 'sparkles';
       openFireworksOverlay({
+        variant: chosenVariant,
         title: reason === 'TARGET' ? 'TARGET ACHIEVED' : 'SESSION COMPLETE',
         winProfit: pl,
         winRate,
@@ -7357,6 +7604,15 @@
       });
     } else if (!isNegativeStop) {
       playSoundEffect('target', toolsState.soundVolume, toolsState.toneStyle);
+    }
+
+    if (willAutoContinue) {
+      setTimeout(() => {
+        if (!tmState.sessionActive && !tmState.isPaused) {
+          startNewTMSession({ silent: true, keepActiveTab: true });
+          showNotification('Auto-Continue: Next session ready!', 'success');
+        }
+      }, 1350);
     }
   }
 
@@ -7462,13 +7718,35 @@
       lowTradeAlert: true,
       autoCopyBalance: true,
       autoLogSession: true,
-      autoCountSession: true
+      autoCountSession: true,
+      hideIdNumber: false,
+      miniLogEnabled: true,
+      dynamicStaking: false,
+      autoContinue: false,
+      testMode: false
     };
+    tmState.isPaused = false;
+    tmState.compactMode = false;
+    tmState.heroDisplayMode = 'NEXT_STAKE';
+    tmState.celebrationStyle = 'sparkles';
+    tmState.goalsConfig = {
+      profitTargetAmount: 100,
+      profitTargetOn: false,
+      stopLossPercent: 20,
+      stopLossOn: false,
+      runStartBalance: null,
+      runStartedAt: null
+    };
+    syncHeaderV2State();
     resetEntireTMSession(defBal);
     showNotification('Trade Manager reset to defaults', 'success');
   }
 
   function recordTMOutcome(result, direction, overrideStake = null) {
+    if (tmState.isPaused) {
+      showNotification('Bot is PAUSED — tap Resume (▶) to record outcome', 'error');
+      return;
+    }
     const normRes = (result === 'ITM' || result === 'WIN') ? 'WIN'
       : (result === 'OTM' || result === 'LOSS') ? 'LOSS'
       : (result === 'ATM' || result === 'DRAW' || result === 'TIE') ? 'ATM'
@@ -7676,6 +7954,13 @@
     const stopLossHit = c.stopLossPct > 0 && newBal <= c.stopLossTarget;
     const maxLossHit = updatedLosses >= c.maxLossLimit || updatedWinsLeft > updatedTradesRem;
     const exhaustedHit = updatedActive.length >= tmState.tradesAllowed;
+
+    const postGoalComp = getTMComputed();
+    if (postGoalComp.goalsStats && postGoalComp.goalsStats.isProfitGoalHit && !(c.goalsStats && c.goalsStats.isProfitGoalHit)) {
+      showNotification(`🎯 Profit Goal Hit (+${c.curInfo.symbol}${Number(postGoalComp.goalsStats.madeSoFar || 0).toFixed(2)})!`, 'success');
+    } else if (postGoalComp.goalsStats && postGoalComp.goalsStats.isGoalStopLossHit && !(c.goalsStats && c.goalsStats.isGoalStopLossHit)) {
+      showNotification(`🛑 Goal Stop Loss Triggered at ${c.curInfo.symbol}${Number(postGoalComp.goalsStats.stopLossAt || 0).toFixed(2)}`, 'error');
+    }
 
     if (targetHit) {
       endTMSession(newBal, tmState.sessionTrades, { reason: 'TARGET' });
@@ -8906,6 +9191,20 @@
     if (nowExec - _lastExecTradeTs < 450) {
       return;
     }
+    if (tmState.isPaused) {
+      try { playSoundEffect('error', toolsState.soundVolume, toolsState.toneStyle); } catch {}
+      showNotification('Genie Bot is PAUSED — tap Resume (▶) first', 'error');
+      return;
+    }
+    if (tmState.toggles && tmState.toggles.testMode) {
+      _lastExecTradeTs = nowExec;
+      const cTest = getTMComputed();
+      const sTest = stake && typeof stake === 'number' && stake > 0 ? stake : cTest.nextStake;
+      const dirTxt = direction.toUpperCase() === 'CALL' || direction.toUpperCase() === 'BUY' ? 'BUY' : 'SELL';
+      playSoundEffect('click', toolsState.soundVolume, toolsState.toneStyle);
+      showNotification(`TEST MODE: Virtual ${dirTxt} ${getTMCurrencyInfo().symbol}${Number(sTest || 1).toFixed(2)} (Broker skipped)`, 'success');
+      return;
+    }
     if (isDisciplineCooldownActive()) {
       const rem = getDisciplineCooldownRemainingSec();
       try { playSoundEffect('error', toolsState.soundVolume, toolsState.toneStyle); } catch {}
@@ -9847,7 +10146,9 @@
     award: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg>',
     rotateCcw: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>',
     zap: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
-    lamp: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 9l8 6 8-6-8-6Z" fill="rgba(56,189,248,0.22)"/><path d="M4 14l8 6 8-6"/></svg>'
+    lamp: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 9l8 6 8-6-8-6Z" fill="rgba(56,189,248,0.22)"/><path d="M4 14l8 6 8-6"/></svg>',
+    target: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>',
+    share: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" x2="15.42" y1="13.51" y2="17.49"/><line x1="15.41" x2="8.59" y1="6.51" y2="10.49"/></svg>'
   };
 
   function buildSniperActionControlHTML(stakeAmount, payoutPct, opts = {}) {
@@ -9929,11 +10230,12 @@
     const {
       planMetrics, curInfo, minTradeUnit, brokerMinCapital, stopLossPct, stopLossTarget, maxLossLimit,
       lowTradeWarning, currentStep, winsCount, lossesCount, atmCount, eventsWinPct, eventsLossPct,
-      winsLeft, tradesRemaining, currentPL, consecutiveLosses: consL, aladdinScheduleMatrix,
+      winsLeft, tradesRemaining, currentPL, liveTodaysProfit, consecutiveLosses: consL, aladdinScheduleMatrix,
       capitalRequiredInfo, nextStakeCalc, nextStake, whatIfWinStake, whatIfLossStake,
-      liveLedgerRows, toggles, dailyGoals, calendarData, logStats
+      liveLedgerRows, toggles, goalsStats, dailyGoals, calendarData, logStats
     } = c;
     const sym = curInfo.symbol;
+    const maskMoney = (v) => formatTMMoneyMask(v, sym);
 
     const topBar = `
       <div class="al-tm-card-head">
@@ -9951,6 +10253,7 @@
       <div class="al-tm-subtabs">
         ${[
           { id: 'trade', label: 'Trade', icon: AL_SVG.trendUp, accent: '#38bdf8' },
+          { id: 'goals', label: 'Goals', icon: AL_SVG.target, accent: '#f59e0b' },
           { id: 'settings', label: 'Settings', icon: AL_SVG.settings, accent: '#818cf8' },
           { id: 'session_log', label: 'Log', icon: AL_SVG.fileText, fsOnly: true, accent: '#fbbf24' },
           { id: 'calendar', label: 'P&L', icon: AL_SVG.calendar, fsOnly: true, accent: '#34d399' },
@@ -9960,6 +10263,22 @@
         ].map(t => `<button data-tm-sub="${t.id}" class="al-tm-subtab ${t.fsOnly ? 'al-fs-only' : ''} ${tmState.activeSubTab === t.id ? 'active' : ''}" style="${tmState.activeSubTab === t.id ? `color:${t.accent};border-color:${t.accent}55;background:${t.accent}18;` : ''}">${t.icon}<span>${t.label}</span></button>`).join('')}
       </div>
     `;
+
+    const goalStripHtml = goalsStats.runActive ? `
+      <div class="al-tm-goal-bar">
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:9.5px;margin-bottom:4px;">
+          <span style="font-weight:900;letter-spacing:0.8px;color:#94a3b8;">GOAL${goalsStats.isProfitGoalHit ? ' · <strong style="color:#34d399;">HIT</strong>' : goalsStats.isGoalStopLossHit ? ' · <strong style="color:#fb7185;">SL HIT</strong>' : ''}</span>
+          <span style="font-weight:800;font-variant-numeric:tabular-nums;">
+            <strong style="color:${(goalsStats.madeSoFar || 0) >= 0 ? '#34d399' : '#fb7185'};">${(goalsStats.madeSoFar || 0) >= 0 ? maskMoney(goalsStats.madeSoFar || 0) : `-${maskMoney(Math.abs(goalsStats.madeSoFar || 0))}`}</strong>
+            <span style="color:#64748b;"> of </span>
+            <strong style="color:#34d399;">${goalsStats.ptOn ? maskMoney(goalsStats.ptAmt) : `-${goalsStats.slPct}% SL`}</strong>
+          </span>
+        </div>
+        <div style="height:4px;background:rgba(15,23,42,0.9);border-radius:3px;overflow:hidden;border:1px solid rgba(148,163,184,0.16);">
+          <div style="height:100%;width:${goalsStats.progressPct.toFixed(1)}%;background:${(goalsStats.madeSoFar || 0) >= 0 ? 'linear-gradient(90deg, #10b981, #34d399)' : 'linear-gradient(90deg, #e11d48, #fb7185)'};transition:width 0.3s ease;"></div>
+        </div>
+      </div>
+    ` : '';
 
     let bodyHtml = '';
 
@@ -9996,6 +10315,7 @@
         stageBadge = `<span class="al-tag-sq" style="background:rgba(16,185,129,0.25);border-color:#34d399;color:#a7f3d0;">Target Achieved</span>`;
       }
 
+      const fireflyCls = `al-tm-firefly${tmState.isPaused ? ' paused' : (nextStakeCalc.phase === 'STAGE_2_RECOVERY' || consL >= 2) ? ' recovery' : ''}`;
       const activeTradesOnly = tmState.sessionTrades.filter(x => x.result !== 'ATM');
       const stepBoxes = isPx
         ? pxCtx.phase.trades.map((_, idx) => {
@@ -10009,7 +10329,7 @@
             else if (isCur) cls += ' cur';
             const peakTag = !isLockedBox && (idx >= 2 || (pxCtx.totalSteps > 1 && idx === pxCtx.totalSteps - 1)) ? '⚡' : '';
             const tip = isLockedBox ? `Step ${sn} Locked` : `${sym}${pxCtx.phase.trades[idx].toFixed(2)}`;
-            return `<div class="${cls}" style="${isLockedBox ? 'opacity:0.5;cursor:not-allowed;' : ''}" title="${tip}">${isLockedBox ? '🔒' : `${peakTag}${sn}`}</div>`;
+            return `<div class="${cls}" style="${isLockedBox ? 'opacity:0.5;cursor:not-allowed;' : ''}" title="${tip}">${isLockedBox ? '🔒' : `${peakTag}${sn}`}${isCur ? `<span class="${fireflyCls}"></span>` : ''}</div>`;
           }).join('')
         : Array.from({ length: tmState.tradesAllowed }).map((_, idx) => {
             const sn = idx + 1;
@@ -10019,12 +10339,17 @@
             if (tr && tr.result === 'WIN') cls += ' win';
             else if (tr && tr.result === 'LOSS') cls += ' loss';
             else if (isCur) cls += ' cur';
-            return `<div class="${cls}">${sn}</div>`;
+            return `<div class="${cls}">${sn}${isCur ? `<span class="${fireflyCls}"></span>` : ''}</div>`;
           }).join('');
 
       const canRollover = !tmState.sessionActive && toggles.autoCopyBalance !== false;
-
       const canAtmClick = !(!tmState.sessionActive && !canRollover) && !(tmState.sessionActive && (winsLeft === 0 || tradesRemaining === 0));
+      const dynamicEndText = currentPL > 0.005
+        ? `End session and keep +${sym}${currentPL.toFixed(2)}`
+        : currentPL < -0.005
+        ? `End session and take -${sym}${Math.abs(currentPL).toFixed(2)}`
+        : 'End session';
+
       const orderOrBtns = activeTrade ? `
         <div class="al-tm-box" style="padding:9px;border-color:${activeTrade.direction === 'CALL' ? 'rgba(16,185,129,0.65)' : 'rgba(244,63,94,0.65)'};background:${activeTrade.direction === 'CALL' ? 'rgba(6,78,59,0.24)' : 'rgba(136,19,55,0.24)'};box-shadow:0 0 18px ${activeTrade.direction === 'CALL' ? 'rgba(16,185,129,0.22)' : 'rgba(244,63,94,0.22)'};display:flex;flex-direction:column;gap:7px;">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:5px;">
@@ -10065,7 +10390,7 @@
           })}
           <div class="al-tm-grid2" style="gap:6px;">
             ${tmState.sessionActive
-              ? `<button data-tm-act="endSession" class="al-tm-btn-sec ${currentPL > 0 ? 'glow' : ''}" style="display:flex;align-items:center;justify-content:center;gap:5px;">${AL_SVG.award}<span>End ${currentPL > 0 ? `(+${sym}${currentPL.toFixed(0)})` : currentPL < 0 ? `(-${sym}${Math.abs(currentPL).toFixed(0)})` : 'Session'}</span></button>`
+              ? `<button data-tm-act="endSession" class="al-tm-btn-sec ${currentPL > 0 ? 'glow' : ''}" style="display:flex;align-items:center;justify-content:center;gap:4px;font-size:9.5px;">${AL_SVG.award}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${dynamicEndText}</span></button>`
               : `<button data-tm-act="startNewSession" class="al-tm-btn-sec glow" style="display:flex;align-items:center;justify-content:center;gap:5px;">${AL_SVG.award}<span>${isPx ? 'Next Phase' : 'New Session'}</span></button>`
             }
             <button data-tm-act="resetSession" class="al-tm-btn-sec al-tm-util-amber" style="display:flex;align-items:center;justify-content:center;gap:5px;">${AL_SVG.rotateCcw}<span>Clear</span></button>
@@ -10081,8 +10406,12 @@
         </div>
       `;
 
-      const sessionLogSlim = tmState.sessionTrades.length > 0 ? `
-        <div style="display:flex;flex-direction:column;gap:3px;max-height:88px;overflow-y:auto;">
+      const sessionLogSlim = (toggles.miniLogEnabled !== false && tmState.sessionTrades.length > 0) ? `
+        <div style="display:flex;flex-direction:column;gap:3px;max-height:92px;overflow-y:auto;">
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:0 2px;">
+            <span style="font-size:8.5px;font-weight:800;color:#64748b;letter-spacing:0.6px;text-transform:uppercase;">Mini Log (${tmState.sessionTrades.length})</span>
+            <span style="font-size:8.5px;color:#475569;">Live Feed</span>
+          </div>
           ${tmState.sessionTrades.slice().reverse().map(t => {
             const resColor = t.result === 'WIN' ? '#34d399' : t.result === 'ATM' ? '#38bdf8' : '#fb7185';
             const resLabel = t.result === 'WIN' ? 'ITM' : t.result === 'ATM' ? 'ATM' : 'OTM';
@@ -10092,9 +10421,10 @@
                   <span style="color:#64748b;">#${t.step}</span>
                   <span style="font-weight:800;color:${resColor};">${resLabel}</span>
                   <span style="color:#f8fafc;font-weight:700;">${sym}${t.stake.toFixed(2)}</span>
+                  <span style="color:#64748b;font-size:8.5px;">${t.payoutRate || tmState.payoutRate}%</span>
                   ${t.direction ? `<span class="al-tag-sq" style="background:${t.direction === 'CALL' || t.direction === 'BUY' ? 'rgba(16,185,129,0.14)' : 'rgba(244,63,94,0.14)'};color:${t.direction === 'CALL' || t.direction === 'BUY' ? '#34d399' : '#fb7185'};border:none;">${t.direction === 'CALL' ? 'BUY' : t.direction === 'PUT' ? 'SELL' : t.direction}</span>` : ''}
                 </div>
-                <span style="color:#94a3b8;">${sym}${t.balanceAfter.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
+                <span style="color:#94a3b8;">${maskMoney(t.balanceAfter)}</span>
               </div>
             `;
           }).join('')}
@@ -10103,8 +10433,17 @@
 
       const pxCooldownActive = isPx && chState.cooldownShield && chState.timerId && chState.timerType === 'rest' && chState.timerLeft > 0;
       const pxLowPayout = isPx && tmState.payoutRate < 80;
+      const isHeroProfit = tmState.heroDisplayMode === 'TODAYS_PROFIT';
 
       bodyHtml = `
+        ${goalStripHtml}
+        ${tmState.isPaused ? `
+          <div class="al-tm-alert-bar" style="background:rgba(245,158,11,0.16);border-color:rgba(245,158,11,0.55);color:#fcd34d;display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <span>⏸ <strong>BOT PAUSED</strong> · Entries &amp; signals locked</span>
+            <button data-tm-act="resumeFromPause" class="al-micro-btn" style="height:18px;font-size:8.5px;color:#0b1120;background:#fbbf24;border-color:#f59e0b;font-weight:900;">▶ Resume</button>
+          </div>
+        ` : ''}
+
         <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px;">
           <div class="al-tm-seg">
             ${[
@@ -10133,8 +10472,15 @@
           <div class="al-tm-prism-line"></div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
             <div style="min-width:0;">
-              <span class="al-tm-lbl" style="color:#94a3b8;letter-spacing:1.1px;">${isPx ? `PARADOX ${pxCtx.mode} · PHASE ${pxCtx.pIdx + 1}` : 'NEXT STAKE'}</span>
-              <div style="font-size:clamp(21px, 8.5cqw, 28px);font-weight:900;color:#ffffff;letter-spacing:-0.6px;line-height:1.12;margin-top:1px;">${sym}${nextStake.toFixed(2)}</div>
+              <div style="display:flex;align-items:center;gap:5px;">
+                <span class="al-tm-lbl" style="color:${isHeroProfit ? '#34d399' : '#94a3b8'};letter-spacing:1.1px;">
+                  ${isHeroProfit ? 'TODAYS PROFIT' : (isPx ? `PARADOX ${pxCtx.mode} · PHASE ${pxCtx.pIdx + 1}` : 'NEXT STAKE')}
+                </span>
+                <button data-tm-act="toggleHeroMode" class="al-micro-btn" style="height:17px;padding:0 5px;font-size:8.5px;color:#7dd3fc;border-color:rgba(56,189,248,0.38);" title="Swap NEXT STAKE / TODAYS PROFIT">⇄ ${isHeroProfit ? 'Stake' : `Today ${liveTodaysProfit >= 0 ? `+${sym}${liveTodaysProfit.toFixed(2)}` : `-${sym}${Math.abs(liveTodaysProfit).toFixed(2)}`}`}</button>
+              </div>
+              <div style="font-size:clamp(21px, 8.5cqw, 28px);font-weight:900;color:${isHeroProfit ? (liveTodaysProfit >= 0 ? '#34d399' : '#fb7185') : '#ffffff'};letter-spacing:-0.6px;line-height:1.12;margin-top:2px;">
+                ${isHeroProfit ? (liveTodaysProfit >= 0 ? `+${sym}${liveTodaysProfit.toFixed(2)}` : `-${sym}${Math.abs(liveTodaysProfit).toFixed(2)}`) : `${sym}${nextStake.toFixed(2)}`}
+              </div>
             </div>
             <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
               <button data-tm-act="applyNextToPO" class="al-micro-btn" style="background:linear-gradient(180deg, rgba(14,165,233,0.34), rgba(2,132,199,0.42));border-color:rgba(56,189,248,0.6);color:#e0f2fe;height:26px;padding:0 10px;border-radius:3px;font-weight:800;" title="Push stake into Pocket Option">→ PO</button>
@@ -10148,12 +10494,15 @@
 
         <div class="al-tm-kpi6">
           <div class="al-tm-kpi6-row">
-            <div class="al-tm-accent-sky"><span class="al-tm-lbl" style="color:#7dd3fc;">BALANCE</span><strong id="al-tm-live-bal" style="font-size:12.5px;color:#f8fafc;">${sym}${tmState.currentBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })}</strong></div>
-            <div class="al-tm-accent-emerald"><span class="al-tm-lbl" style="color:#6ee7b7;">${isPx ? (pxCtx.isPhaseComplete ? `PHASE END (+${sym}${planMetrics.targetProfit.toFixed(2)})` : `STEP ${pxCtx.stepIdx + 1} PROFIT`) : `TARGET (+${planMetrics.accountGainPercent.toFixed(1)}%)`}</span><strong style="font-size:12.5px;color:#34d399;">${isPx ? (pxCtx.isPhaseComplete ? `${sym}${pxCtx.phaseTargetVal.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : `+${sym}${(pxCtx.nextStake * (chState.payoutRate || 0.92)).toFixed(2)}`) : `${sym}${planMetrics.capitalGoal.toLocaleString('en-US', { minimumFractionDigits: 2 })}`}</strong></div>
+            <div class="al-tm-accent-sky"><span class="al-tm-lbl" style="color:#7dd3fc;">BALANCE</span><strong id="al-tm-live-bal" style="font-size:12.5px;color:#f8fafc;">${maskMoney(tmState.currentBalance)}</strong></div>
+            ${isHeroProfit
+              ? `<div class="al-tm-accent-emerald"><span class="al-tm-lbl" style="color:#6ee7b7;">NEXT STAKE</span><strong style="font-size:12.5px;color:#ffffff;">${sym}${nextStake.toFixed(2)}</strong></div>`
+              : `<div class="al-tm-accent-emerald"><span class="al-tm-lbl" style="color:#6ee7b7;">${isPx ? (pxCtx.isPhaseComplete ? `PHASE END (+${sym}${planMetrics.targetProfit.toFixed(2)})` : `STEP ${pxCtx.stepIdx + 1} PROFIT`) : `TARGET (+${planMetrics.accountGainPercent.toFixed(1)}%)`}</span><strong style="font-size:12.5px;color:#34d399;">${isPx ? (pxCtx.isPhaseComplete ? maskMoney(pxCtx.phaseTargetVal) : `+${sym}${(pxCtx.nextStake * (chState.payoutRate || 0.92)).toFixed(2)}`) : maskMoney(planMetrics.capitalGoal)}</strong></div>`
+            }
           </div>
           <div class="al-tm-kpi6-row">
             <div class="${currentPL >= 0 ? 'al-tm-accent-emerald' : 'al-tm-accent-rose'}"><span class="al-tm-lbl" style="color:${currentPL >= 0 ? '#6ee7b7' : '#fda4af'};">P/L</span><strong style="font-size:12.5px;color:${currentPL >= 0 ? '#34d399' : '#fb7185'};">${currentPL >= 0 ? `+${sym}${currentPL.toFixed(2)}` : `-${sym}${Math.abs(currentPL).toFixed(2)}`}</strong></div>
-            <div class="al-tm-accent-violet"><span class="al-tm-lbl" style="color:#c084fc;">${isPx ? `STEP (${pxCtx.plan.title})` : `WINS (${maxLossLimit}L MAX)`}</span><strong style="font-size:12.5px;color:#f8fafc;">${isPx ? `${pxCtx.doneInPhase}/${pxCtx.totalSteps} · P${pxCtx.pIdx + 1}/${pxCtx.plan.phases.length}` : `${winsCount}/${tmState.winsNeeded}W · ${tradesRemaining}T`}</strong></div>
+            <div class="al-tm-accent-violet"><span class="al-tm-lbl" style="color:#c084fc;">${isPx ? `STEP (${pxCtx.plan.title})` : `WINS / LEFT`}</span><strong style="font-size:12.5px;color:#f8fafc;">${isPx ? `${pxCtx.doneInPhase}/${pxCtx.totalSteps} · P${pxCtx.pIdx + 1}/${pxCtx.plan.phases.length}` : `${winsCount}/${tmState.winsNeeded}W · ${tradesRemaining}T`}</strong></div>
           </div>
           <div class="al-tm-kpi6-row">
             <div class="al-tm-accent-cyan">
@@ -10164,7 +10513,7 @@
             </div>
             <div class="al-tm-accent-amber">
               <span class="al-tm-lbl" style="color:#fbbf24;">${isPx ? 'AT RISK (SEED)' : `STOP LOSS (-${stopLossPct}%)`}</span>
-              <strong style="font-size:12px;color:${isPx ? '#fbbf24' : (stopLossPct > 0 ? '#fbbf24' : '#64748b')};margin-top:3px;">${isPx ? `${sym}${pxCtx.firstStake.toFixed(2)}` : (stopLossPct > 0 ? `${sym}${stopLossTarget.toFixed(2)}` : 'OFF')}</strong>
+              <strong style="font-size:12px;color:${isPx ? '#fbbf24' : (stopLossPct > 0 ? '#fbbf24' : '#64748b')};margin-top:3px;">${isPx ? `${sym}${pxCtx.firstStake.toFixed(2)}` : (stopLossPct > 0 ? maskMoney(stopLossTarget) : 'OFF')}</strong>
             </div>
           </div>
           <div class="al-tm-kpi6-row">
@@ -10188,15 +10537,95 @@
         ${orderOrBtns}
         ${sessionLogSlim}
       `;
+    } else if (tmState.activeSubTab === 'goals') {
+      const gc = tmState.goalsConfig || { profitTargetAmount: 100, profitTargetOn: false, stopLossPercent: 20, stopLossOn: false };
+      bodyHtml = `
+        <div class="al-tm-hero-card" style="display:flex;flex-direction:column;gap:8px;">
+          <div class="al-tm-prism-line"></div>
+          <div class="al-tm-grid2" style="gap:7px;">
+            <div class="al-tm-tile al-tm-accent-amber" style="display:flex;flex-direction:column;gap:5px;">
+              <span class="al-tm-lbl" style="color:#fbbf24;">PROFIT TARGET</span>
+              <div style="display:flex;align-items:center;gap:4px;background:rgba(4,7,14,0.75);border:1px solid rgba(148,163,184,0.22);border-radius:3px;padding:3px 6px;">
+                <span style="font-size:11px;font-weight:800;color:#94a3b8;">${sym}</span>
+                <input type="number" min="1" step="5" id="al-tm-goal-pt" value="${gc.profitTargetAmount}" style="width:100%;background:transparent;border:none;color:#f8fafc;font-size:12px;font-weight:800;outline:none;font-variant-numeric:tabular-nums;" />
+              </div>
+              <button data-tm-act="toggleGoalPT" class="al-tm-v2-toggle ${goalsStats.ptOn ? 'on-amber' : ''}">
+                <span class="al-tm-v2-pill"><span></span></span>
+                <strong style="font-size:10px;color:${goalsStats.ptOn ? '#fbbf24' : '#94a3b8'};">${goalsStats.ptOn ? 'On' : 'Off'}</strong>
+              </button>
+            </div>
+            <div class="al-tm-tile al-tm-accent-rose" style="display:flex;flex-direction:column;gap:5px;">
+              <span class="al-tm-lbl" style="color:#fda4af;">STOP LOSS</span>
+              <div style="display:flex;align-items:center;gap:4px;background:rgba(4,7,14,0.75);border:1px solid rgba(148,163,184,0.22);border-radius:3px;padding:3px 6px;">
+                <input type="number" min="1" max="95" step="1" id="al-tm-goal-sl" value="${gc.stopLossPercent}" style="width:100%;background:transparent;border:none;color:#f8fafc;font-size:12px;font-weight:800;outline:none;font-variant-numeric:tabular-nums;" />
+                <span style="font-size:11px;font-weight:800;color:#94a3b8;">%</span>
+              </div>
+              <button data-tm-act="toggleGoalSL" class="al-tm-v2-toggle ${goalsStats.slOn ? 'on-rose' : ''}">
+                <span class="al-tm-v2-pill"><span></span></span>
+                <strong style="font-size:10px;color:${goalsStats.slOn ? '#fb7185' : '#94a3b8'};">${goalsStats.slOn ? 'On' : 'Off'}</strong>
+              </button>
+            </div>
+          </div>
+
+          <div class="al-tm-kpi6">
+            <div class="al-tm-kpi6-row">
+              <div><span class="al-tm-lbl">ACCOUNT GAIN</span><strong style="font-size:12px;color:#f8fafc;">${goalsStats.accountGainPct !== null ? `${goalsStats.accountGainPct.toFixed(2)}%` : '—'}</strong></div>
+              <div><span class="al-tm-lbl">CAPITAL FINAL</span><strong style="font-size:12px;color:#34d399;">${goalsStats.capitalFinal !== null ? maskMoney(goalsStats.capitalFinal) : '—'}</strong></div>
+            </div>
+            <div class="al-tm-kpi6-row">
+              <div><span class="al-tm-lbl">STARTED FROM</span><strong style="font-size:12px;color:#7dd3fc;">${goalsStats.startedFrom !== null ? maskMoney(goalsStats.startedFrom) : '—'}</strong></div>
+              <div><span class="al-tm-lbl">STOP LOSS AT</span><strong style="font-size:12px;color:#fb7185;">${goalsStats.stopLossAt !== null ? maskMoney(goalsStats.stopLossAt) : '—'}</strong></div>
+            </div>
+            <div class="al-tm-kpi6-row">
+              <div><span class="al-tm-lbl">MADE SO FAR</span><strong style="font-size:12px;color:${goalsStats.madeSoFar !== null ? (goalsStats.madeSoFar >= 0 ? '#34d399' : '#fb7185') : '#64748b'};">${goalsStats.madeSoFar !== null ? (goalsStats.madeSoFar >= 0 ? `+${maskMoney(goalsStats.madeSoFar)}` : `-${maskMoney(Math.abs(goalsStats.madeSoFar))}`) : '—'}</strong></div>
+              <div><span class="al-tm-lbl">STILL TO GO</span><strong style="font-size:12px;color:#fbbf24;">${goalsStats.stillToGo !== null ? maskMoney(goalsStats.stillToGo) : '—'}</strong></div>
+            </div>
+          </div>
+
+          ${goalsStats.runActive && goalsStats.ptOn ? `
+            <div class="al-tm-box" style="padding:7px 9px;display:flex;flex-direction:column;gap:5px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;font-size:9.5px;">
+                <span class="al-tm-lbl" style="color:#94a3b8;">PROGRESS</span>
+                <strong style="color:#34d399;font-size:10.5px;">${goalsStats.progressPct.toFixed(1)}%</strong>
+              </div>
+              <div style="height:6px;background:rgba(15,23,42,0.95);border-radius:4px;overflow:hidden;border:1px solid rgba(148,163,184,0.16);">
+                <div style="height:100%;width:${goalsStats.progressPct.toFixed(1)}%;background:linear-gradient(90deg, #10b981, #2dd4bf);transition:width 0.3s ease;"></div>
+              </div>
+            </div>
+          ` : ''}
+
+          ${goalsStats.isProfitGoalHit ? `
+            <div style="background:rgba(6,78,59,0.35);border:1px solid rgba(16,185,129,0.55);border-radius:4px;padding:8px 9px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10px;color:#a7f3d0;">
+              <span><strong>Target Hit!</strong> Made +${maskMoney(goalsStats.madeSoFar || 0)} from ${maskMoney(goalsStats.startedFrom)}.</span>
+              <button data-tm-act="restartGoalRun" class="al-micro-btn" style="background:#10b981;border-color:#34d399;color:#04120c;font-weight:900;flex-shrink:0;">New Run</button>
+            </div>
+          ` : goalsStats.isGoalStopLossHit ? `
+            <div style="background:rgba(136,19,55,0.35);border:1px solid rgba(244,63,94,0.55);border-radius:4px;padding:8px 9px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10px;color:#fecdd3;">
+              <span><strong>Stop Loss Triggered</strong> at ${maskMoney(goalsStats.stopLossAt || 0)}. Switch off to reset.</span>
+              <button data-tm-act="resetGoalRun" class="al-micro-btn" style="background:#f43f5e;border-color:#fb7185;color:#fff;font-weight:900;flex-shrink:0;">Stop Run</button>
+            </div>
+          ` : goalsStats.runActive ? `
+            <div style="background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.4);border-radius:4px;padding:7px 9px;font-size:10px;line-height:1.4;color:#fde68a;">
+              Running from <strong>${maskMoney(goalsStats.startedFrom)}</strong>.${!goalsStats.slOn ? ' No stop loss on this run.' : ` Stop loss at <strong>${maskMoney(goalsStats.stopLossAt)}</strong>.`} Switch both off to stop and clear it.
+            </div>
+            <button data-tm-act="resetGoalRun" class="al-tm-btn-sec" style="color:#fda4af;border-color:rgba(244,63,94,0.38);">Stop &amp; Clear Goal Run</button>
+          ` : `
+            <div style="background:rgba(15,23,42,0.75);border:1px solid rgba(148,163,184,0.22);border-radius:4px;padding:8px 9px;font-size:10px;line-height:1.45;color:#94a3b8;">
+              Switch on a profit target, a stop loss, or both. The run starts from your balance the moment you do.
+            </div>
+          `}
+        </div>
+      `;
     } else if (tmState.activeSubTab === 'settings') {
       const capDiff = tmState.currentBalance - (isFinite(brokerMinCapital) ? brokerMinCapital : 0);
       bodyHtml = `
+        ${goalStripHtml}
         <div class="al-tm-hero-card" style="display:flex;flex-direction:column;gap:7px;">
           <div class="al-tm-prism-line"></div>
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
             <div style="min-width:0;">
               <span class="al-tm-lbl" style="color:#7dd3fc;">Session Capital (${curInfo.code})</span>
-              <strong style="font-size:16px;font-weight:900;color:#f8fafc;display:block;letter-spacing:-0.3px;">${sym}${Number(tmState.balance).toLocaleString('en-US', { minimumFractionDigits: 2 })}</strong>
+              <strong style="font-size:16px;font-weight:900;color:#f8fafc;display:block;letter-spacing:-0.3px;">${maskMoney(tmState.balance)}</strong>
             </div>
             <div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px;">
               <button data-tm-act="pullPOBal" class="al-micro-btn" style="background:linear-gradient(180deg, rgba(16,185,129,0.24), rgba(6,78,59,0.45));border-color:rgba(16,185,129,0.5);color:#34d399;">PO Sync</button>
@@ -10215,11 +10644,11 @@
             <span class="al-tm-lbl" style="color:#c084fc;">Matrix Presets (2–30)</span>
             <span class="al-tag-sq" style="background:rgba(245,158,11,0.14);color:#fbbf24;border-color:rgba(245,158,11,0.36);">${tmState.tradesAllowed}T / ${tmState.winsNeeded}W</span>
           </div>
-          <div style="display:grid;grid-template-columns:repeat(4, minmax(0, 1fr));gap:4px;">
-            ${['6/1', '7/1', '8/1', '9/1', '10/1', '10/2', '12/2', '14/2'].map(p => {
+          <div style="display:flex;align-items:center;gap:4px;overflow-x:auto;white-space:nowrap;padding-bottom:2px;scrollbar-width:none;">
+            ${['6/1','6/2','7/1','7/2','8/1','8/2','9/1','9/2','10/1','10/2','11/1','11/2','12/1','12/2','13/1','13/2','14/1','14/2','15/1','15/2','16/1','16/2','17/1','17/2','18/1','18/2','19/1','19/2','20/1','20/2'].map(p => {
               const [t, w] = p.split('/').map(Number);
               const sel = tmState.tradesAllowed === t && tmState.winsNeeded === w;
-              return `<button data-tm-preset="${p}" class="al-tm-preset ${sel ? 'active' : ''}">${p}</button>`;
+              return `<button data-tm-preset="${p}" class="al-tm-preset ${sel ? 'active' : ''}" style="flex-shrink:0;min-width:44px;padding:4px 8px;">${p}</button>`;
             }).join('')}
           </div>
         </div>
@@ -10261,7 +10690,7 @@
           </div>
           <div class="al-tm-tile">
             <span class="al-tm-lbl" style="color:#fda4af;">SL Target</span>
-            <strong class="al-tm-tile-val" style="color:#fb7185;">${stopLossPct > 0 ? `${sym}${stopLossTarget.toFixed(2)}` : 'OFF'}</strong>
+            <strong class="al-tm-tile-val" style="color:#fb7185;">${stopLossPct > 0 ? maskMoney(stopLossTarget) : 'OFF'}</strong>
           </div>
           <div class="al-tm-tile">
             <span class="al-tm-lbl">First Stake</span>
@@ -10269,7 +10698,7 @@
           </div>
           <div class="al-tm-tile">
             <span class="al-tm-lbl" style="color:#7dd3fc;">Capital Goal</span>
-            <strong class="al-tm-tile-val" style="color:#f8fafc;">${sym}${planMetrics.capitalGoal.toFixed(2)}</strong>
+            <strong class="al-tm-tile-val" style="color:#f8fafc;">${maskMoney(planMetrics.capitalGoal)}</strong>
           </div>
           <div class="al-tm-tile">
             <span class="al-tm-lbl" style="color:#6ee7b7;">Account Gain</span>
@@ -10312,7 +10741,7 @@
             </div>
             <div class="al-tm-tile">
               <span class="al-tm-lbl">Projected End Cap</span>
-              <strong class="al-tm-tile-val" style="font-size:11.5px;color:#34d399;">${sym}${dailyGoals.dailyProjectedCapital.toFixed(2)}</strong>
+              <strong class="al-tm-tile-val" style="font-size:11.5px;color:#34d399;">${maskMoney(dailyGoals.dailyProjectedCapital)}</strong>
             </div>
           </div>
         </div>
@@ -10355,6 +10784,39 @@
               const on = toggles[item.k] !== false;
               return `<button data-tm-toggle="${item.k}" class="al-tm-toggle-row ${on ? 'on' : ''}"><span>${item.lbl}</span><strong>${on ? 'ON' : 'OFF'}</strong></button>`;
             }).join('')}
+          </div>
+        </div>
+
+        <div class="al-tm-box al-tm-accent-cyan" style="padding:8px 9px;display:flex;flex-direction:column;gap:7px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:5px;flex-wrap:wrap;">
+            <span class="al-tm-lbl" style="color:#67e8f9;">PocketSniper v2.0 Preferences</span>
+            <button data-tm-act="shareSettings" class="al-micro-btn" style="display:inline-flex;align-items:center;gap:4px;border-color:rgba(56,189,248,0.45);color:#e0f2fe;background:rgba(14,165,233,0.16);">${tmSettingsCopied ? AL_SVG.check : AL_SVG.share}<span>${tmSettingsCopied ? 'Copied!' : 'Share Settings'}</span></button>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <span style="font-size:9.5px;font-weight:800;color:#cbd5e1;">CELEBRATION</span>
+            <div class="al-tm-seg" style="flex:0 0 auto;width:auto;">
+              <button data-tm-cel="sparkles" class="al-tm-seg-btn ${tmState.celebrationStyle !== 'retro_future' ? 'active' : ''}" style="height:20px;padding:0 8px;font-size:9px;">✨ Sparkles</button>
+              <button data-tm-cel="retro_future" class="al-tm-seg-btn ${tmState.celebrationStyle === 'retro_future' ? 'active' : ''}" style="height:20px;padding:0 8px;font-size:9px;">🌆 Retro Future</button>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:4px;">
+            ${[
+              { k: 'sounds', lbl: 'SOUNDS', sub: 'Chime & win/loss FX', on: !!toolsState.soundEnabled },
+              { k: 'hideIdNumber', lbl: 'HIDE ID NUMBER', sub: 'Mask balances for screen sharing', on: !!toggles.hideIdNumber },
+              { k: 'miniLogEnabled', lbl: 'MINI LOG', sub: 'Show live feed under Trade', on: toggles.miniLogEnabled !== false },
+              { k: 'dynamicStaking', lbl: 'DYNAMIC STAKING', sub: 'Scale stakes with live balance', on: !!toggles.dynamicStaking },
+              { k: 'autoContinue', lbl: 'AUTO CONTINUE', sub: 'Auto-start next session on target win', on: !!toggles.autoContinue },
+              { k: 'compactMode', lbl: 'COMPACT MODE', sub: 'Slim floating Trade HUD', on: !!tmState.compactMode },
+              { k: 'testMode', lbl: 'TEST MODE', sub: 'Dry-run (skip broker click & logs)', on: !!toggles.testMode }
+            ].map(sw => `
+              <button data-tm-v2sw="${sw.k}" class="al-tm-toggle-row ${sw.on ? 'on' : ''}" style="padding:5px 7px;">
+                <div style="text-align:left;min-width:0;">
+                  <div style="font-size:9.5px;font-weight:800;color:#f8fafc;">${sw.lbl}</div>
+                  <div style="font-size:8px;color:#64748b;">${sw.sub}</div>
+                </div>
+                <strong style="color:${sw.on ? '#34d399' : '#64748b'};">${sw.on ? 'ON' : 'OFF'}</strong>
+              </button>
+            `).join('')}
           </div>
         </div>
 
@@ -10510,13 +10972,13 @@
               </div>
             </div>
           ` : `
-            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;border-top:1px solid rgba(148,163,184,0.12);padding-top:6px;">
-              <span style="font-size:9px;color:#94a3b8;font-weight:700;">Tap any row to push stake</span>
-              <div style="display:flex;flex-wrap:wrap;gap:3px;">
-                ${['6/1', '7/1', '8/1', '9/1', '10/1', '10/2', '12/2', '14/2'].map(p => {
+            <div style="display:flex;align-items:center;gap:6px;border-top:1px solid rgba(148,163,184,0.12);padding-top:6px;">
+              <span style="font-size:9px;color:#94a3b8;font-weight:700;flex-shrink:0;">Presets:</span>
+              <div style="display:flex;align-items:center;gap:3px;flex:1;min-width:0;overflow-x:auto;white-space:nowrap;scrollbar-width:none;">
+                ${['6/1','6/2','7/1','7/2','8/1','8/2','9/1','9/2','10/1','10/2','11/1','11/2','12/1','12/2','13/1','13/2','14/1','14/2','15/1','15/2','16/1','16/2','17/1','17/2','18/1','18/2','19/1','19/2','20/1','20/2'].map(p => {
                   const [t, w] = p.split('/').map(Number);
                   const sel = tmState.tradesAllowed === t && tmState.winsNeeded === w;
-                  return `<button data-tm-preset="${p}" class="al-nk-chip ${sel ? 'active' : ''}">${p}</button>`;
+                  return `<button data-tm-preset="${p}" class="al-nk-chip ${sel ? 'active' : ''}" style="flex-shrink:0;">${p}</button>`;
                 }).join('')}
               </div>
             </div>
@@ -10637,6 +11099,7 @@
 
     renderDockActions();
     syncFixedDockVisibility();
+    syncHeaderV2State();
   }
 
   // -------------------------------------------------------------------------
@@ -11031,12 +11494,15 @@
           poAccountType = type;
         }
         const curSym = getTMCurrencyInfo().symbol;
-        const balStr = `${curSym}${poBalance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        const isBalHidden = !!(tmState.toggles && tmState.toggles.hideIdNumber);
+        const balStr = isBalHidden
+          ? `${curSym}••••.••`
+          : `${curSym}${poBalance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
         balanceVal.textContent = balStr;
         accTypeLabel.textContent = poAccountType;
         accTypeLabel.style.color = poAccountType === 'REAL' ? '#34d399' : '#fbbf24';
         syncPill.textContent = balStr;
-        miniBal.textContent = poBalance >= 1000 ? `${curSym}${(poBalance / 1000).toFixed(1)}k` : `${curSym}${poBalance.toFixed(0)}`;
+        miniBal.textContent = isBalHidden ? `${curSym}••` : (poBalance >= 1000 ? `${curSym}${(poBalance / 1000).toFixed(1)}k` : `${curSym}${poBalance.toFixed(0)}`);
 
         // Live sync Balance into Trade Manager when autoSyncPO active & session untouched
         if (tmState.autoSyncPO && !tmState.userEditedBalance && tmState.sessionTrades.length === 0) {
@@ -11047,7 +11513,7 @@
             tmState.cyclePeakBalance = tmState.balance;
             if (savedLayout.activeTab === 'manager' && tmState.activeSubTab === 'trade') {
               const liveBalEl = tmRootEl && tmRootEl.querySelector('#al-tm-live-bal');
-              if (liveBalEl) liveBalEl.textContent = `${curSym}${tmState.currentBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })}`;
+              if (liveBalEl) liveBalEl.textContent = formatTMMoneyMask(tmState.currentBalance, curSym);
             }
           }
         }
@@ -11556,6 +12022,11 @@
         }
         .al-ctrl-btn:hover { background: linear-gradient(180deg, #334361 0%, #1c283f 100%); color: #ffffff; }
         .al-ctrl-btn:active, .al-ctrl-btn.al-pushed { transform: translateY(1.5px); box-shadow: 0 0 0 #050811, inset 0 2px 4px rgba(0, 0, 0, 0.78); background: linear-gradient(180deg, #101727 0%, #1b273e 100%); color: #ffffff; }
+        .al-ctrl-btn.al-paused { border-color: rgba(245, 158, 11, 0.75); color: #fcd34d; background: linear-gradient(180deg, rgba(120,53,15,0.85), rgba(69,26,3,0.95)); box-shadow: 0 0 10px rgba(245,158,11,0.35); }
+        .al-ctrl-btn.al-compact-on { border-color: rgba(56, 189, 248, 0.75); color: #7dd3fc; background: linear-gradient(180deg, rgba(14,116,144,0.65), rgba(15,23,42,0.95)); }
+        #aladdin-card.al-compact .al-tm-card-head { display: none !important; }
+        #aladdin-card.al-compact .al-tm-utility-grid { display: none !important; }
+        #aladdin-card.al-compact .al-scroll-body { padding: 6px !important; gap: 5px !important; }
 
         .al-nav-tabs {
           display: flex; flex-wrap: nowrap; align-items: center;
@@ -12249,6 +12720,7 @@
         .al-tm-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
         .al-tm-steps-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(22px, 1fr)); gap: 4px; }
         .al-tm-step {
+          position: relative; overflow: visible;
           height: 26px; border-radius: 3px;
           border: 1px solid rgba(148, 163, 184, 0.24);
           background: rgba(30, 41, 59, 0.78); color: #94a3b8;
@@ -12257,6 +12729,45 @@
           font-size: 9.5px; font-weight: 800; min-width: 0; font-variant-numeric: tabular-nums;
           transition: background 0.14s, border-color 0.14s, color 0.14s;
         }
+        @keyframes alTMFireflyOrbit {
+          0%   { top: 0%; left: 0%; }
+          25%  { top: 0%; left: 100%; }
+          50%  { top: 100%; left: 100%; }
+          75%  { top: 100%; left: 0%; }
+          100% { top: 0%; left: 0%; }
+        }
+        .al-tm-firefly {
+          position: absolute; width: 7px; height: 7px; border-radius: 50%;
+          background: #6ee7b7;
+          box-shadow: 0 0 7px 2px #10b981, 0 0 14px 4px rgba(16, 185, 129, 0.65);
+          transform: translate(-50%, -50%);
+          animation: alTMFireflyOrbit 2.4s linear infinite;
+          pointer-events: none; z-index: 6;
+        }
+        .al-tm-firefly.recovery {
+          background: #fda4af;
+          box-shadow: 0 0 7px 2px #f43f5e, 0 0 14px 4px rgba(244, 63, 94, 0.65);
+        }
+        .al-tm-firefly.paused {
+          background: #fde68a;
+          box-shadow: 0 0 7px 2px #f59e0b;
+          animation-play-state: paused;
+        }
+        .al-tm-goal-bar {
+          background: linear-gradient(180deg, rgba(16, 22, 36, 0.94) 0%, rgba(10, 14, 24, 0.98) 100%);
+          border: 1px solid rgba(148, 163, 184, 0.22);
+          border-radius: 3px; padding: 6px 8px;
+        }
+        .al-tm-v2-toggle {
+          display: flex; align-items: center; gap: 6px; background: transparent; border: none; padding: 0; cursor: pointer;
+        }
+        .al-tm-v2-pill {
+          width: 30px; height: 16px; border-radius: 999px; background: #334155; padding: 2px;
+          display: inline-flex; align-items: center; justify-content: flex-start; transition: background 0.16s;
+        }
+        .al-tm-v2-pill span { width: 12px; height: 12px; border-radius: 50%; background: #ffffff; display: block; }
+        .al-tm-v2-toggle.on-amber .al-tm-v2-pill { background: #f59e0b; justify-content: flex-end; }
+        .al-tm-v2-toggle.on-rose .al-tm-v2-pill { background: #f43f5e; justify-content: flex-end; }
         .al-tm-step.win {
           border: 1px solid rgba(255, 255, 255, 0.18);
           background: #32ab41; color: #ffffff;
@@ -13227,7 +13738,10 @@
             <span id="al-brand-title" style="white-space: nowrap; flex-shrink: 0; overflow: visible;">AladdinGenie</span>
           </div>
           <div style="display: flex; gap: 3px; align-items: center; flex-shrink: 1; min-width: 0;">
+            <span class="al-tag-sq" id="al-test-badge" style="display:none;background:rgba(245,158,11,0.18);color:#fbbf24;border-color:rgba(245,158,11,0.55);font-weight:900;">TEST</span>
             <span class="al-bal-inline" id="al-sync-pill" style="min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis;">—</span>
+            <button class="al-ctrl-btn" id="al-pause-btn" title="Pause / Resume Bot">⏸</button>
+            <button class="al-ctrl-btn" id="al-compact-btn" title="Compact Mode">―</button>
             <button class="al-ctrl-btn" id="al-rec-btn" title="Studio Capture">
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12 3.2 14.3 9.7 20.8 12 14.3 14.3 12 20.8 9.7 14.3 3.2 12 9.7 9.7Z"/>
@@ -13466,6 +13980,9 @@
     const cardCloseBtn = root.querySelector('#al-card-close');
     const cardFullscreenBtn = root.querySelector('#al-card-fullscreen');
     audioToggleBtn = root.querySelector('#al-audio-toggle');
+    pauseBtnEl = root.querySelector('#al-pause-btn');
+    compactBtnEl = root.querySelector('#al-compact-btn');
+    testBadgeEl = root.querySelector('#al-test-badge');
     syncStatusDot = root.querySelector('#al-sync-dot');
     miniBal = root.querySelector('#al-mini-bal');
     syncPill = root.querySelector('#al-sync-pill');
@@ -13540,6 +14057,7 @@
     card.classList.toggle('al-signal-cam', initTab === 'radar');
     applyGenieTheme(toolsState.currentTheme);
     syncGlowLevelToDOM();
+    syncHeaderV2State();
     renderDockActions();
     syncFixedDockVisibility();
 
@@ -13590,7 +14108,35 @@
         audioToggleBtn.textContent = audioEnabled ? '🔊' : '🔇';
         savePersistedState();
         renderStandaloneToolsTab();
-        if (savedLayout.activeTab === 'manager' && tmState.activeSubTab === 'tools') renderTradeManager();
+        if (savedLayout.activeTab === 'manager') renderTradeManager();
+      });
+    }
+
+    if (pauseBtnEl) {
+      pauseBtnEl.addEventListener('click', (e) => {
+        e.stopPropagation();
+        tmState.isPaused = !tmState.isPaused;
+        playSoundEffect('click', toolsState.soundVolume, toolsState.toneStyle);
+        savePersistedState();
+        syncHeaderV2State();
+        renderTradeManager();
+        showNotification(tmState.isPaused ? 'Bot Paused' : 'Bot Resumed', tmState.isPaused ? 'error' : 'success');
+      });
+    }
+
+    if (compactBtnEl) {
+      compactBtnEl.addEventListener('click', (e) => {
+        e.stopPropagation();
+        tmState.compactMode = !tmState.compactMode;
+        if (tmState.compactMode && savedLayout.activeTab !== 'manager') {
+          switchTopTab('manager');
+          tmState.activeSubTab = 'trade';
+        }
+        playSoundEffect('click', toolsState.soundVolume, toolsState.toneStyle);
+        savePersistedState();
+        syncHeaderV2State();
+        renderTradeManager();
+        showNotification(tmState.compactMode ? 'Compact Mode ON' : 'Full HUD Restored', 'success');
       });
     }
 
@@ -13854,6 +14400,37 @@
           return;
         }
 
+        const celBtn = e.target.closest('[data-tm-cel]');
+        if (celBtn) {
+          playTMBeep('click');
+          tmState.celebrationStyle = celBtn.getAttribute('data-tm-cel') === 'retro_future' ? 'retro_future' : 'sparkles';
+          savePersistedState();
+          renderTradeManager();
+          return;
+        }
+
+        const v2SwBtn = e.target.closest('[data-tm-v2sw]');
+        if (v2SwBtn) {
+          const swKey = v2SwBtn.getAttribute('data-tm-v2sw');
+          playTMBeep('click');
+          tmState.toggles = tmState.toggles || {};
+          if (swKey === 'sounds') {
+            audioEnabled = !toolsState.soundEnabled;
+            toolsState.soundEnabled = audioEnabled;
+            if (audioToggleBtn) audioToggleBtn.textContent = audioEnabled ? '🔊' : '🔇';
+          } else if (swKey === 'compactMode') {
+            tmState.compactMode = !tmState.compactMode;
+          } else if (swKey === 'miniLogEnabled') {
+            tmState.toggles.miniLogEnabled = !(tmState.toggles.miniLogEnabled !== false);
+          } else if (swKey) {
+            tmState.toggles[swKey] = !tmState.toggles[swKey];
+          }
+          savePersistedState();
+          syncHeaderV2State();
+          renderTradeManager();
+          return;
+        }
+
         const toggleBtn = e.target.closest('[data-tm-toggle]');
         if (toggleBtn) {
           const key = toggleBtn.getAttribute('data-tm-toggle');
@@ -14021,6 +14598,39 @@
             if (tmState.calendarMonth === 11) { tmState.calendarMonth = 0; tmState.calendarYear += 1; }
             else tmState.calendarMonth += 1;
             renderTradeManager();
+          } else if (act === 'toggleHeroMode') {
+            playTMBeep('click');
+            tmState.heroDisplayMode = tmState.heroDisplayMode === 'TODAYS_PROFIT' ? 'NEXT_STAKE' : 'TODAYS_PROFIT';
+            savePersistedState();
+            renderTradeManager();
+          } else if (act === 'toggleGoalPT') {
+            playTMBeep('click');
+            toggleGoalProfitTarget();
+          } else if (act === 'toggleGoalSL') {
+            playTMBeep('click');
+            toggleGoalStopLoss();
+          } else if (act === 'resetGoalRun') {
+            playTMBeep('click');
+            resetGoalRun();
+          } else if (act === 'restartGoalRun') {
+            playTMBeep('click');
+            const liveBal = Math.max(0.01, Number(tmState.currentBalance) || Number(tmState.balance) || 100);
+            tmState.goalsConfig = tmState.goalsConfig || { profitTargetAmount: 100, profitTargetOn: true, stopLossPercent: 20, stopLossOn: false };
+            tmState.goalsConfig.runStartBalance = liveBal;
+            tmState.goalsConfig.runStartedAt = new Date().toISOString();
+            savePersistedState();
+            renderTradeManager();
+            showNotification('New Goal run started from live balance!', 'success');
+          } else if (act === 'shareSettings') {
+            playTMBeep('click');
+            shareTMSettingsToClipboard();
+          } else if (act === 'resumeFromPause') {
+            playTMBeep('click');
+            tmState.isPaused = false;
+            savePersistedState();
+            syncHeaderV2State();
+            renderTradeManager();
+            showNotification('Bot Resumed', 'success');
           } else if (act === 'openFireworks') {
             const curComp = getTMComputed();
             const pl = tmState.showCompleteModal ? tmState.lastCompletedProfit : curComp.currentPL;
@@ -14028,6 +14638,7 @@
             const l = tmState.sessionTrades.filter(t => t.result === 'LOSS').length;
             const tot = w + l;
             openFireworksOverlay({
+              variant: tmState.celebrationStyle || toolsState.fireworksVariant || 'sparkles',
               title: pl >= 0 ? 'TARGET ACHIEVED' : 'SESSION COMPLETE',
               winProfit: Math.max(0, pl),
               winRate: tot > 0 ? Math.round((w / tot) * 100) : 100,
@@ -14319,6 +14930,22 @@
             chState.payoutManual = true;
             renderParadoxTab();
           }
+          savePersistedState();
+          if (shouldRerender) renderTradeManager();
+          return;
+        }
+        if (id === 'al-tm-goal-pt') {
+          const v = Math.max(1, Number(el.value) || 1);
+          tmState.goalsConfig = tmState.goalsConfig || {};
+          tmState.goalsConfig.profitTargetAmount = Number(v.toFixed(2));
+          savePersistedState();
+          if (shouldRerender) renderTradeManager();
+          return;
+        }
+        if (id === 'al-tm-goal-sl') {
+          const v = Math.max(1, Math.min(95, Math.round(Number(el.value) || 1)));
+          tmState.goalsConfig = tmState.goalsConfig || {};
+          tmState.goalsConfig.stopLossPercent = v;
           savePersistedState();
           if (shouldRerender) renderTradeManager();
           return;

@@ -36,6 +36,11 @@ import {
   ExternalLink,
   ArrowLeftRight,
   Wrench,
+  Target,
+  Eye,
+  EyeOff,
+  Minus,
+  Maximize,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { DynamicCalculator } from './DynamicCalculator';
@@ -62,6 +67,43 @@ import {
   SOUND_PACKS,
 } from '../../utils/audioSystem';
 
+const ALADDIN_MATRIX_PRESETS = [
+  '6/1',
+  '6/2',
+  '7/1',
+  '7/2',
+  '8/1',
+  '8/2',
+  '9/1',
+  '9/2',
+  '10/1',
+  '10/2',
+  '11/1',
+  '11/2',
+  '12/1',
+  '12/2',
+  '13/1',
+  '13/2',
+  '14/1',
+  '14/2',
+  '15/1',
+  '15/2',
+  '16/1',
+  '16/2',
+  '17/1',
+  '17/2',
+  '18/1',
+  '18/2',
+  '19/1',
+  '19/2',
+  '20/1',
+  '20/2',
+] as const;
+
+type AladdinMatrixPreset = (typeof ALADDIN_MATRIX_PRESETS)[number];
+
+const round2 = (n: number): number => Math.round((Number.isFinite(n) ? n : 0) * 100) / 100;
+
 export interface LoggedSession {
   id: string;
   date: string;
@@ -83,12 +125,20 @@ export interface LoggedSession {
   currencySymbol?: string;
   trades: Array<{
     step: number;
-    result: 'WIN' | 'LOSS';
+    result: 'WIN' | 'LOSS' | 'TIE';
     direction?: 'BUY' | 'SELL';
     stake: number;
     payoutRate: number;
     balanceAfter: number;
   }>;
+}
+
+interface GoalsRunConfig {
+  profitTargetOn: boolean;
+  profitTargetAmount: number;
+  stopLossOn: boolean;
+  stopLossPercent: number;
+  startedFrom: number | null;
 }
 
 const OTC_ASSETS = [
@@ -127,12 +177,102 @@ const playDynamicTone = (
 };
 
 export const PocketSniperApp: React.FC = () => {
-  // Navigation tabs matching PocketSniper screenshots (7 tabs: Trade Manager suite)
-  const [activeTab, setActiveTab] = useState<'trade' | 'settings' | 'session_log' | 'calendar' | 'schedule' | 'matrix' | 'tools'>('trade');
+  // Navigation tabs (8 tabs including dedicated Goals tab right after Trade)
+  const [activeTab, setActiveTab] = useState<
+    'trade' | 'goals' | 'settings' | 'session_log' | 'calendar' | 'schedule' | 'matrix' | 'tools'
+  >('trade');
   const [accountType, setAccountType] = useState<'REAL' | 'DEMO'>('REAL');
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
     const s = localStorage.getItem('aladdin_sound_enabled');
     return s !== null ? s === 'true' : true;
+  });
+
+  // PocketSniper v2.0 System Preferences & Header Controls
+  const [isPaused, setIsPaused] = useState<boolean>(false);
+  const [compactMode, setCompactMode] = useState<boolean>(() => {
+    return localStorage.getItem('aladdin_tm_compact_mode') === 'true';
+  });
+  const [hideIdNumber, setHideIdNumber] = useState<boolean>(() => {
+    return localStorage.getItem('aladdin_tm_hide_id') === 'true';
+  });
+  const [miniLogEnabled, setMiniLogEnabled] = useState<boolean>(() => {
+    const s = localStorage.getItem('aladdin_tm_mini_log');
+    return s !== null ? s === 'true' : true;
+  });
+  const [dynamicStaking, setDynamicStaking] = useState<boolean>(() => {
+    const s = localStorage.getItem('aladdin_tm_dynamic_staking');
+    return s !== null ? s === 'true' : true;
+  });
+  const [autoContinue, setAutoContinue] = useState<boolean>(() => {
+    return localStorage.getItem('aladdin_tm_auto_continue') === 'true';
+  });
+  const [testMode, setTestMode] = useState<boolean>(() => {
+    return localStorage.getItem('aladdin_tm_test_mode') === 'true';
+  });
+  const [celebrationStyle, setCelebrationStyle] = useState<'sparkles' | 'retro_future'>(() => {
+    return localStorage.getItem('aladdin_tm_celebration_style') === 'retro_future'
+      ? 'retro_future'
+      : 'sparkles';
+  });
+  const [prefsSubTab, setPrefsSubTab] = useState<'sparkles' | 'retro_future'>('sparkles');
+  const [activeStepOrbEnabled, setActiveStepOrbEnabled] = useState<boolean>(() => {
+    const s = localStorage.getItem('aladdin_tm_active_step_orb');
+    return s !== null ? s === 'true' : true;
+  });
+  const [stepOrbsEnabled, setStepOrbsEnabled] = useState<boolean>(() => {
+    const s = localStorage.getItem('aladdin_tm_step_orbs');
+    return s !== null ? s === 'true' : true;
+  });
+  const [appOrbsEnabled, setAppOrbsEnabled] = useState<boolean>(() => {
+    const s = localStorage.getItem('aladdin_tm_app_orbs');
+    return s !== null ? s === 'true' : true;
+  });
+  const [orbColorShiftEnabled, setOrbColorShiftEnabled] = useState<boolean>(() => {
+    const s = localStorage.getItem('aladdin_tm_orb_color_shift');
+    return s !== null ? s === 'true' : true;
+  });
+  const [heroDisplayMode, setHeroDisplayMode] = useState<'next_stake' | 'todays_profit'>(() => {
+    return localStorage.getItem('aladdin_tm_hero_mode') === 'todays_profit'
+      ? 'todays_profit'
+      : 'next_stake';
+  });
+  const [settingsCopied, setSettingsCopied] = useState<boolean>(false);
+  const [confirmFactoryReset, setConfirmFactoryReset] = useState<boolean>(false);
+  const [factoryResetDone, setFactoryResetDone] = useState<boolean>(false);
+  const [goalsResetDone, setGoalsResetDone] = useState<boolean>(false);
+  const [goalsRunRestarted, setGoalsRunRestarted] = useState<boolean>(false);
+  const [goalsConfig, setGoalsConfig] = useState<GoalsRunConfig>(() => {
+    try {
+      const raw = localStorage.getItem('aladdin_tm_goals_v2');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          profitTargetOn: Boolean(parsed.profitTargetOn),
+          profitTargetAmount:
+            Number.isFinite(Number(parsed.profitTargetAmount)) && Number(parsed.profitTargetAmount) > 0
+              ? round2(Number(parsed.profitTargetAmount))
+              : 100,
+          stopLossOn: Boolean(parsed.stopLossOn),
+          stopLossPercent:
+            Number.isFinite(Number(parsed.stopLossPercent)) && Number(parsed.stopLossPercent) >= 1
+              ? Math.min(95, Math.round(Number(parsed.stopLossPercent)))
+              : 20,
+          startedFrom:
+            parsed.startedFrom !== null && parsed.startedFrom !== undefined && Number.isFinite(Number(parsed.startedFrom))
+              ? round2(Number(parsed.startedFrom))
+              : null,
+        };
+      }
+    } catch {
+      // ignore
+    }
+    return {
+      profitTargetOn: false,
+      profitTargetAmount: 100,
+      stopLossOn: false,
+      stopLossPercent: 20,
+      startedFrom: null,
+    };
   });
 
   // Tools & System Settings State
@@ -158,8 +298,11 @@ export const PocketSniperApp: React.FC = () => {
     return (localStorage.getItem('aladdin_sound_pack') as SoundToneStyle) || 'sniper';
   });
   const [showFireworks, setShowFireworks] = useState<boolean>(false);
-  const [fireworksThemeVariant, setFireworksThemeVariant] =
-    useState<CelebrationThemeVariant>('golden_royal');
+  const [fireworksThemeVariant, setFireworksThemeVariant] = useState<CelebrationThemeVariant>(() =>
+    localStorage.getItem('aladdin_tm_celebration_style') === 'retro_future'
+      ? 'retro_future'
+      : 'sparkles'
+  );
 
   // Hooked playTone wrapper with volume & style
   const playTone = useCallback(
@@ -193,8 +336,15 @@ export const PocketSniperApp: React.FC = () => {
   // Core configuration
   const [balance, setBalance] = useState<number>(() => {
     const saved = localStorage.getItem('ps_balance');
-    return saved ? Number(saved) : 2131.89;
+    return saved ? round2(Number(saved)) : 2131.89;
   });
+  const [balanceInput, setBalanceInput] = useState<string>(() => {
+    const saved = localStorage.getItem('ps_balance');
+    return (saved ? round2(Number(saved)) : 2131.89).toFixed(2);
+  });
+  const isEditingBalanceRef = useRef<boolean>(false);
+  const [appliedMinCapFlash, setAppliedMinCapFlash] = useState<boolean>(false);
+
   const [tradesAllowed, setTradesAllowed] = useState<number>(() => {
     const saved = localStorage.getItem('ps_trades');
     return saved ? Number(saved) : 14;
@@ -203,10 +353,20 @@ export const PocketSniperApp: React.FC = () => {
     const saved = localStorage.getItem('ps_wins');
     return saved ? Number(saved) : 2;
   });
-  const [payoutRate, setPayoutRate] = useState<number>(() => {
-    const saved = localStorage.getItem('ps_payout');
-    return saved ? Number(saved) : 92;
+  const [payoutMode, setPayoutMode] = useState<'auto' | 'manual'>(() => {
+    return localStorage.getItem('aladdin_payout_mode') === 'manual' ? 'manual' : 'auto';
   });
+  const [payoutRate, setPayoutRate] = useState<number>(() => {
+    if (localStorage.getItem('aladdin_payout_mode') !== 'manual') return 92;
+    const saved = Number(localStorage.getItem('ps_payout'));
+    return Number.isFinite(saved) && saved >= 1 && saved <= 100 ? saved : 92;
+  });
+  const [payoutInput, setPayoutInput] = useState<string>(() => {
+    if (localStorage.getItem('aladdin_payout_mode') !== 'manual') return '92';
+    const saved = Number(localStorage.getItem('ps_payout'));
+    return Number.isFinite(saved) && saved >= 1 && saved <= 100 ? String(saved) : '92';
+  });
+  const isEditingPayoutRef = useRef<boolean>(false);
   const [selectedAsset, setSelectedAsset] = useState<string>('AUD/CHF OTC');
 
   const [tmCurrency, setTmCurrency] = useState<TradeManagerCurrencyCode>(() => {
@@ -256,7 +416,7 @@ export const PocketSniperApp: React.FC = () => {
     return s !== null ? s === 'true' : true;
   });
 
-  const [selectedPreset, setSelectedPreset] = useState<'10/2' | '10/3' | '10/4' | '12/2' | '12/3' | '14/2' | '20/4' | 'CUSTOM'>('20/4');
+  const [selectedPreset, setSelectedPreset] = useState<AladdinMatrixPreset | 'CUSTOM'>('14/2');
 
   // Live session management
   const [sessionActive, setSessionActive] = useState<boolean>(true);
@@ -265,7 +425,7 @@ export const PocketSniperApp: React.FC = () => {
   const [sessionTrades, setSessionTrades] = useState<
     Array<{
       step: number;
-      result: 'WIN' | 'LOSS';
+      result: 'WIN' | 'LOSS' | 'TIE';
       direction?: 'BUY' | 'SELL';
       stake: number;
       payoutRate: number;
@@ -340,7 +500,11 @@ export const PocketSniperApp: React.FC = () => {
 
   // Save to localStorage
   useEffect(() => {
-    localStorage.setItem('ps_balance', balance.toString());
+    const clean = round2(balance);
+    localStorage.setItem('ps_balance', clean.toString());
+    if (!isEditingBalanceRef.current) {
+      setBalanceInput(clean.toFixed(2));
+    }
   }, [balance]);
 
   useEffect(() => {
@@ -352,7 +516,14 @@ export const PocketSniperApp: React.FC = () => {
   }, [winsNeeded]);
 
   useEffect(() => {
+    localStorage.setItem('aladdin_payout_mode', payoutMode);
+  }, [payoutMode]);
+
+  useEffect(() => {
     localStorage.setItem('ps_payout', payoutRate.toString());
+    if (!isEditingPayoutRef.current) {
+      setPayoutInput(String(payoutRate));
+    }
   }, [payoutRate]);
 
   useEffect(() => {
@@ -395,6 +566,51 @@ export const PocketSniperApp: React.FC = () => {
   useEffect(() => {
     localStorage.setItem('aladdin_tm_auto_count', autoCountSession.toString());
   }, [autoCountSession]);
+
+  // Persist PocketSniper v2.0 toggles & Goals config
+  useEffect(() => {
+    localStorage.setItem('aladdin_tm_compact_mode', compactMode.toString());
+  }, [compactMode]);
+  useEffect(() => {
+    localStorage.setItem('aladdin_tm_hide_id', hideIdNumber.toString());
+  }, [hideIdNumber]);
+  useEffect(() => {
+    localStorage.setItem('aladdin_tm_mini_log', miniLogEnabled.toString());
+  }, [miniLogEnabled]);
+  useEffect(() => {
+    localStorage.setItem('aladdin_tm_dynamic_staking', dynamicStaking.toString());
+  }, [dynamicStaking]);
+  useEffect(() => {
+    localStorage.setItem('aladdin_tm_auto_continue', autoContinue.toString());
+  }, [autoContinue]);
+  useEffect(() => {
+    localStorage.setItem('aladdin_tm_test_mode', testMode.toString());
+  }, [testMode]);
+  useEffect(() => {
+    localStorage.setItem('aladdin_tm_celebration_style', celebrationStyle);
+  }, [celebrationStyle]);
+  useEffect(() => {
+    localStorage.setItem('aladdin_tm_active_step_orb', activeStepOrbEnabled.toString());
+  }, [activeStepOrbEnabled]);
+  useEffect(() => {
+    localStorage.setItem('aladdin_tm_step_orbs', stepOrbsEnabled.toString());
+  }, [stepOrbsEnabled]);
+  useEffect(() => {
+    localStorage.setItem('aladdin_tm_app_orbs', appOrbsEnabled.toString());
+  }, [appOrbsEnabled]);
+  useEffect(() => {
+    localStorage.setItem('aladdin_tm_orb_color_shift', orbColorShiftEnabled.toString());
+  }, [orbColorShiftEnabled]);
+  useEffect(() => {
+    localStorage.setItem('aladdin_tm_hero_mode', heroDisplayMode);
+  }, [heroDisplayMode]);
+  useEffect(() => {
+    try {
+      localStorage.setItem('aladdin_tm_goals_v2', JSON.stringify(goalsConfig));
+    } catch {
+      // ignore
+    }
+  }, [goalsConfig]);
 
   // Active Trade Execution Countdown Timer
   useEffect(() => {
@@ -488,16 +704,66 @@ export const PocketSniperApp: React.FC = () => {
     };
   }, [tmPlanMetrics, minCapRequired]);
 
-  // Real-time Session Calculations
-  const currentStep = sessionTrades.length + 1;
-  const winsCount = sessionTrades.filter((t) => t.result === 'WIN').length;
-  const lossesCount = sessionTrades.filter((t) => t.result === 'LOSS').length;
+  // Real-time Session Calculations (TIE/ATM repeats current step without consuming slot)
+  const activeSessionTrades = useMemo(
+    () => sessionTrades.filter((t) => t.result !== 'TIE'),
+    [sessionTrades]
+  );
+  const currentStep = activeSessionTrades.length + 1;
+  const winsCount = activeSessionTrades.filter((t) => t.result === 'WIN').length;
+  const lossesCount = activeSessionTrades.filter((t) => t.result === 'LOSS').length;
+  const tiesCount = sessionTrades.filter((t) => t.result === 'TIE').length;
   const winsLeft = tmLiveState.winsRemaining;
   const tradesRemaining = tmLiveState.tradesRemaining;
   const effectiveBalance = tmLiveState.currentBalance;
   const currentPL = Number((effectiveBalance - sessionStartBalance).toFixed(2));
 
-  // Currency-aware money formatter
+  // Goals Run Computed Snapshot
+  const goalsStats = useMemo(() => {
+    const isActive = goalsConfig.profitTargetOn || goalsConfig.stopLossOn;
+    const startedFrom =
+      isActive && goalsConfig.startedFrom !== null ? goalsConfig.startedFrom : null;
+    const capitalFinal =
+      isActive && startedFrom !== null && goalsConfig.profitTargetOn
+        ? round2(startedFrom + goalsConfig.profitTargetAmount)
+        : null;
+    const accountGainPct =
+      isActive && startedFrom && startedFrom > 0 && goalsConfig.profitTargetOn
+        ? (goalsConfig.profitTargetAmount / startedFrom) * 100
+        : null;
+    const stopLossAt =
+      isActive && startedFrom !== null && goalsConfig.stopLossOn
+        ? round2(Math.max(0, startedFrom * (1 - goalsConfig.stopLossPercent / 100)))
+        : null;
+    const madeSoFar = isActive && startedFrom !== null ? round2(effectiveBalance - startedFrom) : 0;
+    const stillToGo =
+      isActive && goalsConfig.profitTargetOn
+        ? round2(Math.max(0, goalsConfig.profitTargetAmount - madeSoFar))
+        : null;
+    const progressPct =
+      isActive && goalsConfig.profitTargetOn && goalsConfig.profitTargetAmount > 0
+        ? Math.max(0, Math.min(100, (madeSoFar / goalsConfig.profitTargetAmount) * 100))
+        : 0;
+    const isProfitGoalHit =
+      isActive && goalsConfig.profitTargetOn && madeSoFar >= goalsConfig.profitTargetAmount;
+    const isGoalStopLossHit =
+      isActive && goalsConfig.stopLossOn && stopLossAt !== null && effectiveBalance <= stopLossAt;
+
+    return {
+      isActive,
+      startedFrom,
+      capitalFinal,
+      accountGainPct,
+      stopLossAt,
+      madeSoFar,
+      stillToGo,
+      progressPct,
+      isProfitGoalHit,
+      isGoalStopLossHit,
+    };
+  }, [goalsConfig, effectiveBalance]);
+
+  // Currency-aware money formatter + Privacy mask helper when HIDE ID NUMBER is ON
   const fmtMoney = useCallback(
     (amount: number, decimals: number = 2) => {
       return formatTradeMoney(amount, tmCurrency, decimals);
@@ -505,18 +771,29 @@ export const PocketSniperApp: React.FC = () => {
     [tmCurrency]
   );
 
-  // Count consecutive losses from end of trades list
+  const maskMoney = useCallback(
+    (amount: number, decimals: number = 2) => {
+      if (hideIdNumber) {
+        const sym = TRADE_MANAGER_CURRENCIES[tmCurrency]?.symbol || '$';
+        return `${sym}••••.••`;
+      }
+      return fmtMoney(amount, decimals);
+    },
+    [hideIdNumber, tmCurrency, fmtMoney]
+  );
+
+  // Count consecutive losses from end of active trades list (ignoring TIE refunds)
   const consecutiveLosses = useMemo(() => {
     let count = 0;
-    for (let i = sessionTrades.length - 1; i >= 0; i--) {
-      if (sessionTrades[i].result === 'LOSS') {
+    for (let i = activeSessionTrades.length - 1; i >= 0; i--) {
+      if (activeSessionTrades[i].result === 'LOSS') {
         count++;
       } else {
         break;
       }
     }
     return count;
-  }, [sessionTrades]);
+  }, [activeSessionTrades]);
 
   // Schedule Matrix (Exact Trade Manager DP)
   const aladdinScheduleMatrix = useMemo<ScheduleMatrixResult>(() => {
@@ -530,7 +807,7 @@ export const PocketSniperApp: React.FC = () => {
     });
   }, [selectedPreset, sessionStartBalance, payoutRate, tradesAllowed, winsNeeded, tmCurrency]);
 
-  // Unified dynamic next stake calculated via Trade Manager DP Engine
+  // Unified dynamic next stake calculated via Trade Manager DP Engine (supports Dynamic vs Static staking)
   const nextStakeCalc = useMemo(() => {
     const drawdown = Math.max(0, sessionStartBalance - effectiveBalance);
 
@@ -576,7 +853,12 @@ export const PocketSniperApp: React.FC = () => {
       dynamicPhase = 'STAGE_1_BASE';
     }
 
-    const rawStake = tmLiveState.nextStake;
+    const rawStake = dynamicStaking
+      ? Math.max(tmLiveState.nextStake, tmLiveState.nextFraction > 0 ? tmLiveState.nextFraction * effectiveBalance : 0)
+      : tmLiveState.nextStake > 0
+      ? tmLiveState.nextStake
+      : tmPlanMetrics.firstStake;
+
     return {
       stake: Number(rawStake.toFixed(2)),
       isBelowMin: tmLiveState.isBelowMinUnit,
@@ -596,6 +878,7 @@ export const PocketSniperApp: React.FC = () => {
     consecutiveLosses,
     sessionStartBalance,
     effectiveBalance,
+    dynamicStaking,
   ]);
 
   // Trade Manager uses exact unclamped DP stake numbers
@@ -603,33 +886,91 @@ export const PocketSniperApp: React.FC = () => {
 
   // Handle mid-session payout shift
   const handlePayoutChange = (newRate: number) => {
+    const clamped = Math.max(1, Math.min(100, Number(newRate.toFixed(2))));
     const old = payoutRate;
-    setPayoutRate(newRate);
-    if (newRate !== old) {
+    setPayoutRate(clamped);
+    if (clamped !== old) {
       setPayoutShiftAlert(
-        `Payout moved from ${old}% to ${newRate}%. Remaining stakes re-sized, target now ${fmtMoney(planMetrics.capitalGoal)}.`
+        `Payout moved from ${old}% to ${clamped}%. Remaining stakes re-sized, target now ${fmtMoney(planMetrics.capitalGoal)}.`
       );
       if (soundEnabled) playTone('click');
       setTimeout(() => setPayoutShiftAlert(null), 5000);
     }
   };
 
-  // Trade Execution: Record WIN or LOSS
-  const recordTradeOutcome = (result: 'WIN' | 'LOSS', direction?: 'BUY' | 'SELL') => {
+  const switchPayoutToAuto = () => {
+    if (soundEnabled) playTone('click');
+    isEditingPayoutRef.current = false;
+    setPayoutMode('auto');
+    setPayoutInput('92');
+    handlePayoutChange(92);
+  };
+
+  const switchPayoutToManual = () => {
+    if (soundEnabled) playTone('click');
+    setPayoutMode('manual');
+    setPayoutInput(String(payoutRate));
+  };
+
+  const handleManualPayoutInputChange = (raw: string) => {
+    if (!/^\d{0,3}(\.\d{0,2})?$/.test(raw)) return;
+    if (payoutMode !== 'manual') setPayoutMode('manual');
+    setPayoutInput(raw);
+    if (raw === '' || raw === '.') return;
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 100) {
+      handlePayoutChange(parsed);
+    }
+  };
+
+  const handleManualPayoutBlur = () => {
+    isEditingPayoutRef.current = false;
+    const parsed = Number(payoutInput);
+    const finalRate =
+      Number.isFinite(parsed) && parsed >= 1 && parsed <= 100 ? Number(parsed.toFixed(2)) : payoutRate;
+    setPayoutInput(String(finalRate));
+    if (finalRate !== payoutRate) {
+      handlePayoutChange(finalRate);
+    }
+  };
+
+  // Trade Execution: Record WIN, LOSS, or TIE (ATM)
+  const recordTradeOutcome = (result: 'WIN' | 'LOSS' | 'TIE', direction?: 'BUY' | 'SELL') => {
+    if (isPaused) {
+      setPayoutShiftAlert('Bot is Paused — click Resume (▶) in top bar to continue trading.');
+      setTimeout(() => setPayoutShiftAlert(null), 3500);
+      return;
+    }
     if (!sessionActive || winsLeft === 0 || tradesRemaining === 0) return;
 
     if (soundEnabled) {
       if (result === 'WIN') {
-        const lastTwo = sessionTrades.slice(-2);
+        const lastTwo = activeSessionTrades.slice(-2);
         const isStreak = lastTwo.length >= 2 && lastTwo.every((t) => t.result === 'WIN');
         if (isStreak) {
           playTone('streak');
         } else {
           playTone('win');
         }
+      } else if (result === 'TIE') {
+        playTone('click');
       } else {
         playTone('loss');
       }
+    }
+
+    if (result === 'TIE') {
+      const tieRecord = {
+        step: currentStep,
+        result: 'TIE' as const,
+        direction,
+        stake: nextStake,
+        payoutRate,
+        balanceAfter: round2(effectiveBalance),
+      };
+      setSessionTrades((prev) => [...prev, tieRecord]);
+      setPendingTrade(null);
+      return;
     }
 
     const nextResults = [...sessionTrades.map((t) => t.result), result];
@@ -671,12 +1012,17 @@ export const PocketSniperApp: React.FC = () => {
       stopLossHit
     ) {
       if (soundEnabled) playTone(nextSim.isSessionGoalAchieved ? 'target' : 'loss');
-      endSession(newBal, updated);
+      endSession(newBal, updated, nextSim.isSessionGoalAchieved);
     }
   };
 
   // Trigger BUY / SELL order from live chart widget with real-time price & duration
   const handleChartOrderTrigger = (dir: 'BUY' | 'SELL', durationSec: number, currentPrice: number) => {
+    if (isPaused) {
+      setPayoutShiftAlert('Bot is Paused — click Resume (▶) in top bar to place orders.');
+      setTimeout(() => setPayoutShiftAlert(null), 3500);
+      return;
+    }
     if (!sessionActive || winsLeft === 0 || tradesRemaining === 0 || activeLiveOrder) return;
     if (soundEnabled) playTone('click');
     const order: ActiveTradeOrder = {
@@ -693,8 +1039,8 @@ export const PocketSniperApp: React.FC = () => {
     lastCountdownTickRef.current = -1;
     setActiveLiveOrder(order);
 
-    // Dispatch order to Pocket Option broker tab/extension
-    if (poChannelRef.current) {
+    // Dispatch order to Pocket Option broker tab/extension only when NOT in Test Mode
+    if (!testMode && poChannelRef.current) {
       poChannelRef.current.postMessage({
         target: 'POCKET_OPTION',
         action: 'PLACE_ORDER',
@@ -795,7 +1141,8 @@ export const PocketSniperApp: React.FC = () => {
 
   const endSession = (
     endBal: number = effectiveBalance,
-    tradesList = sessionTrades
+    tradesList = sessionTrades,
+    isGoalAchievedAuto: boolean = false
   ) => {
     setSessionActive(false);
     setActiveLiveOrder(null);
@@ -804,7 +1151,7 @@ export const PocketSniperApp: React.FC = () => {
     const now = new Date();
     const currMeta = TRADE_MANAGER_CURRENCIES[tmCurrency] || TRADE_MANAGER_CURRENCIES.USD;
 
-    if (autoLogSession) {
+    if (autoLogSession && !testMode) {
       const logged: LoggedSession = {
         id: Date.now().toString(),
         date: now.toISOString(),
@@ -835,17 +1182,34 @@ export const PocketSniperApp: React.FC = () => {
       setSessionLogs((prev) => [logged, ...prev]);
     }
 
-    if (autoCountSession) {
+    if (autoCountSession && !testMode) {
       setSessionCounter((c) => c + 1);
     }
 
     if (autoCopyBalance) {
-      setBalance(endBal);
+      setBalance(round2(endBal));
+    }
+
+    // Auto Continue: immediately roll into the next session when target achieved without blocking modal
+    if (autoContinue && isGoalAchievedAuto && !testMode) {
+      const nextStart = round2(autoCopyBalance ? endBal : balance);
+      setBalance(nextStart);
+      setSessionStartBalance(nextStart);
+      setCurrentBalance(nextStart);
+      setSessionTrades([]);
+      setSessionActive(true);
+      setShowCompleteModal(false);
+      setPayoutShiftAlert(
+        `Auto Continue: Session secured (${pl >= 0 ? `+${fmtMoney(pl)}` : fmtMoney(pl)}) · Starting next session!`
+      );
+      setTimeout(() => setPayoutShiftAlert(null), 4000);
+      return;
     }
 
     if (sessionEndAlert) {
       setShowCompleteModal(true);
       if (pl > 0) {
+        setFireworksThemeVariant(celebrationStyle);
         setShowFireworks(true);
         if (voiceAnnounceEnabled) {
           speakVoiceNotification(
@@ -861,7 +1225,7 @@ export const PocketSniperApp: React.FC = () => {
 
   const startNewSession = () => {
     if (soundEnabled) playTone('click');
-    const nextStart = autoCopyBalance ? effectiveBalance : balance;
+    const nextStart = round2(autoCopyBalance ? effectiveBalance : balance);
     setBalance(nextStart);
     setSessionStartBalance(nextStart);
     setCurrentBalance(nextStart);
@@ -875,11 +1239,13 @@ export const PocketSniperApp: React.FC = () => {
 
   const resetEntireSession = (startBal: number = balance) => {
     if (soundEnabled) playTone('click');
-    setSessionStartBalance(startBal);
-    setCurrentBalance(startBal);
+    const cleanStart = round2(startBal);
+    setSessionStartBalance(cleanStart);
+    setCurrentBalance(cleanStart);
     setSessionTrades([]);
     setActiveLiveOrder(null);
     setPendingTrade(null);
+    setIsPaused(false);
     setSessionActive(true);
     setShowCompleteModal(false);
   };
@@ -887,14 +1253,71 @@ export const PocketSniperApp: React.FC = () => {
   const resetToFactoryDefaults = () => {
     if (soundEnabled) playTone('click');
     const defBal = 100;
-    const defTrades = 20;
-    const defWins = 4;
+    const defTrades = 14;
+    const defWins = 2;
+
+    isEditingBalanceRef.current = false;
+    isEditingPayoutRef.current = false;
     setBalance(defBal);
+    setBalanceInput(defBal.toFixed(2));
     setTradesAllowed(defTrades);
     setWinsNeeded(defWins);
+    setPayoutMode('auto');
+    setPayoutInput('92');
     setPayoutRate(92);
-    setSelectedPreset('20/4');
+    setSelectedPreset('14/2');
+    setSelectedAsset('AUD/CHF OTC');
+    setSelectedChartDuration(15);
+    setTradeActionMode('BUY_SELL');
+    setAccountType('REAL');
+
+    setTmCurrency('USD');
+    setStopLossPercent(20);
+    setReinvestPercent(100);
+    setPeakResetMT(false);
+    setDailyProfitTarget(2.0);
+    setDailyGoalFormat('%');
+    setSessionCounter(0);
+    setSessionEndAlert(true);
+    setLowTradeAlert(true);
+    setAutoCopyBalance(true);
+    setAutoLogSession(true);
+    setAutoCountSession(true);
+
+    setCompactMode(false);
+    setHideIdNumber(false);
+    setMiniLogEnabled(true);
+    setDynamicStaking(true);
+    setAutoContinue(false);
+    setTestMode(false);
+    setCelebrationStyle('sparkles');
+    setPrefsSubTab('sparkles');
+    setFireworksThemeVariant('sparkles');
+    setActiveStepOrbEnabled(true);
+    setStepOrbsEnabled(true);
+    setAppOrbsEnabled(true);
+    setOrbColorShiftEnabled(true);
+    setHeroDisplayMode('next_stake');
+
+    setCurrentTheme('sniper');
+    setSoundEnabled(true);
+    setSoundVolume(0.85);
+    setVoiceLanguage('English');
+    setVoiceAnnounceEnabled(true);
+    setToneStyle('sniper');
+
+    setGoalsConfig({
+      profitTargetOn: false,
+      profitTargetAmount: 100,
+      stopLossOn: false,
+      stopLossPercent: 20,
+      startedFrom: null,
+    });
+
     resetEntireSession(defBal);
+    setConfirmFactoryReset(false);
+    setFactoryResetDone(true);
+    setTimeout(() => setFactoryResetDone(false), 2500);
   };
 
   const copyStake = () => {
@@ -957,6 +1380,84 @@ export const PocketSniperApp: React.FC = () => {
       totalSessions: sessionLogs.length,
     };
   }, [sessionLogs]);
+
+  const liveTodaysProfit = useMemo(
+    () => round2(logStats.todayProfit + (sessionActive && !testMode ? currentPL : 0)),
+    [logStats.todayProfit, sessionActive, testMode, currentPL]
+  );
+
+  // Dynamic Goals Toggle Handlers (captures STARTED FROM snapshot cleanly)
+  const toggleGoalProfitTarget = () => {
+    if (soundEnabled) playTone('click');
+    setGoalsConfig((prev) => {
+      const nextOn = !prev.profitTargetOn;
+      const anyAfter = nextOn || prev.stopLossOn;
+      const wasBothOff = !prev.profitTargetOn && !prev.stopLossOn;
+      return {
+        ...prev,
+        profitTargetOn: nextOn,
+        startedFrom: !anyAfter
+          ? null
+          : wasBothOff || prev.startedFrom === null
+          ? round2(effectiveBalance)
+          : prev.startedFrom,
+      };
+    });
+  };
+
+  const toggleGoalStopLoss = () => {
+    if (soundEnabled) playTone('click');
+    setGoalsConfig((prev) => {
+      const nextOn = !prev.stopLossOn;
+      const anyAfter = prev.profitTargetOn || nextOn;
+      const wasBothOff = !prev.profitTargetOn && !prev.stopLossOn;
+      return {
+        ...prev,
+        stopLossOn: nextOn,
+        startedFrom: !anyAfter
+          ? null
+          : wasBothOff || prev.startedFrom === null
+          ? round2(effectiveBalance)
+          : prev.startedFrom,
+      };
+    });
+  };
+
+  const shareCurrentSettings = useCallback(() => {
+    if (soundEnabled) playTone('copy');
+    const summary = [
+      `Aladdin AI Trade Setup`,
+      `• Plan: ${tradesAllowed} Trades / ${winsNeeded} Wins (${selectedPreset})`,
+      `• Balance: ${maskMoney(balance)} | First Stake: ${fmtMoney(planMetrics.firstStake)}`,
+      `• Payout: ${payoutRate}% (${payoutMode.toUpperCase()}) | Stop Loss: ${stopLossPercent}%`,
+      `• Re-Invest: ${reinvestPercent}% | Staking: ${dynamicStaking ? 'Dynamic' : 'Fixed'}`,
+      goalsStats.isActive
+        ? `• Active Goal: +${fmtMoney(goalsConfig.profitTargetAmount)} (${goalsStats.progressPct.toFixed(0)}%)`
+        : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+    navigator.clipboard?.writeText(summary).catch(() => {});
+    setSettingsCopied(true);
+    setTimeout(() => setSettingsCopied(false), 1800);
+  }, [
+    soundEnabled,
+    tradesAllowed,
+    winsNeeded,
+    selectedPreset,
+    maskMoney,
+    balance,
+    fmtMoney,
+    planMetrics.firstStake,
+    payoutRate,
+    payoutMode,
+    stopLossPercent,
+    reinvestPercent,
+    dynamicStaking,
+    goalsStats.isActive,
+    goalsStats.progressPct,
+    goalsConfig.profitTargetAmount,
+  ]);
 
   const monthNames = [
     'January', 'February', 'March', 'April', 'May', 'June',
@@ -1122,7 +1623,35 @@ export const PocketSniperApp: React.FC = () => {
           ? 'bg-[#0f0e0b] border border-amber-900/60 text-amber-50 shadow-[0_4px_30px_rgba(245,158,11,0.2)]'
           : 'bg-[#0c1017] border border-[#1e2330] text-slate-100 shadow-[0_4px_30px_rgba(0,0,0,0.8)]'
       }`}>
-        
+        {/* APP-WIDE ROAMING MULTICOLOR FIREFLY ORBS */}
+        {appOrbsEnabled && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 overflow-hidden z-30"
+          >
+            <span
+              className={`aladdin-app-roam-orb roam-a ${
+                !orbColorShiftEnabled ? 'aladdin-app-static-a' : ''
+              }`}
+            />
+            <span
+              className={`aladdin-app-roam-orb roam-b ${
+                !orbColorShiftEnabled ? 'aladdin-app-static-b' : ''
+              }`}
+            />
+            <span
+              className={`aladdin-app-roam-orb roam-c ${
+                !orbColorShiftEnabled ? 'aladdin-app-static-c' : ''
+              }`}
+            />
+            <span
+              className={`aladdin-app-roam-orb roam-d ${
+                !orbColorShiftEnabled ? 'aladdin-app-static-d' : ''
+              }`}
+            />
+          </div>
+        )}
+
         {/* 1. TOP HEADER (ALADDINSNIPER logo, REAL/DEMO badge, Sound, Controls) */}
         <div className={`border-b px-3.5 py-2.5 flex items-center justify-between select-none transition-colors duration-300 ${
           currentTheme === 'light'
@@ -1146,7 +1675,12 @@ export const PocketSniperApp: React.FC = () => {
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            {testMode && (
+              <span className="px-1.5 py-0.5 rounded-[2px] text-[9px] font-black uppercase tracking-wider bg-cyan-500/15 border border-cyan-400/50 text-cyan-300">
+                TEST
+              </span>
+            )}
             {/* Real / Demo Toggle Badge (Square shape, rounded-[2px], switching type) */}
             <button
               onClick={() => {
@@ -1164,10 +1698,42 @@ export const PocketSniperApp: React.FC = () => {
               {accountType}
             </button>
 
+            {/* Pause / Resume Toggle Button */}
+            <button
+              onClick={() => {
+                if (soundEnabled) playTone('click');
+                setIsPaused((p) => !p);
+              }}
+              title={isPaused ? 'Resume trading session' : 'Pause trading session'}
+              className={`w-6 h-6 rounded-[3px] border flex items-center justify-center transition-colors cursor-pointer ${
+                isPaused
+                  ? 'bg-amber-500/20 border-amber-400 text-amber-300 shadow-[0_0_8px_rgba(245,158,11,0.35)]'
+                  : 'bg-white/[0.04] border-white/10 text-slate-400 hover:text-white'
+              }`}
+            >
+              {isPaused ? <Play className="w-3 h-3 fill-current" /> : <Pause className="w-3 h-3" />}
+            </button>
+
+            {/* Compact Mode Toggle Button */}
+            <button
+              onClick={() => {
+                if (soundEnabled) playTone('click');
+                setCompactMode((c) => !c);
+              }}
+              title={compactMode ? 'Expand full HUD' : 'Compact HUD mode'}
+              className={`w-6 h-6 rounded-[3px] border flex items-center justify-center transition-colors cursor-pointer ${
+                compactMode
+                  ? 'bg-cyan-500/20 border-cyan-400 text-cyan-300'
+                  : 'bg-white/[0.04] border-white/10 text-slate-400 hover:text-white'
+              }`}
+            >
+              {compactMode ? <Maximize className="w-3 h-3" /> : <Minus className="w-3 h-3" />}
+            </button>
+
             {/* Audio Toggle */}
             <button
               onClick={() => setSoundEnabled(!soundEnabled)}
-              className="p-1 text-slate-500 hover:text-slate-300"
+              className="p-1 text-slate-500 hover:text-slate-300 cursor-pointer"
               title={soundEnabled ? 'Mute sound FX' : 'Enable sound FX'}
             >
               {soundEnabled ? (
@@ -1179,7 +1745,7 @@ export const PocketSniperApp: React.FC = () => {
           </div>
         </div>
 
-        {/* 2. TAB NAVIGATION (Trade, Settings, Log, P&L, Schedule, Matrix, Tools) */}
+        {/* 2. TAB NAVIGATION (Trade, Goals, Settings, Log, P&L, Schedule, Matrix, Tools) */}
         <div className={`border-b px-1 flex items-center justify-between text-xs font-bold overflow-x-auto hide-scrollbar transition-colors duration-300 ${
           currentTheme === 'light'
             ? 'bg-slate-100 border-slate-300 text-slate-700'
@@ -1198,7 +1764,7 @@ export const PocketSniperApp: React.FC = () => {
               if (soundEnabled) playTone('click');
               setActiveTab('trade');
             }}
-            className={`flex items-center gap-1 py-2.5 px-2.5 transition-colors relative whitespace-nowrap ${
+            className={`flex items-center gap-1 py-2.5 px-2 transition-colors relative whitespace-nowrap ${
               activeTab === 'trade'
                 ? currentTheme === 'arcade'
                   ? 'text-cyan-400'
@@ -1230,9 +1796,46 @@ export const PocketSniperApp: React.FC = () => {
           <button
             onClick={() => {
               if (soundEnabled) playTone('click');
+              setActiveTab('goals');
+            }}
+            className={`flex items-center gap-1 py-2.5 px-2 transition-colors relative whitespace-nowrap ${
+              activeTab === 'goals'
+                ? currentTheme === 'arcade'
+                  ? 'text-cyan-400'
+                  : currentTheme === 'zen'
+                  ? 'text-emerald-400'
+                  : currentTheme === 'cyber' || currentTheme === 'cyberpunk'
+                  ? 'text-fuchsia-400'
+                  : 'text-[#f59e0b]'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Target className="w-3.5 h-3.5" />
+            <span>Goals</span>
+            {goalsStats.isActive && (
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shadow-[0_0_6px_#f59e0b]" />
+            )}
+            {activeTab === 'goals' && (
+              <div
+                className={`absolute bottom-0 left-0 right-0 h-[2px] ${
+                  currentTheme === 'arcade'
+                    ? 'bg-cyan-400 shadow-[0_0_8px_#22d3ee]'
+                    : currentTheme === 'zen'
+                    ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]'
+                    : currentTheme === 'cyber' || currentTheme === 'cyberpunk'
+                    ? 'bg-fuchsia-500 shadow-[0_0_8px_#ec4899]'
+                    : 'bg-[#f59e0b]'
+                }`}
+              />
+            )}
+          </button>
+
+          <button
+            onClick={() => {
+              if (soundEnabled) playTone('click');
               setActiveTab('settings');
             }}
-            className={`flex items-center gap-1 py-2.5 px-2.5 transition-colors relative whitespace-nowrap ${
+            className={`flex items-center gap-1 py-2.5 px-2 transition-colors relative whitespace-nowrap ${
               activeTab === 'settings'
                 ? currentTheme === 'arcade'
                   ? 'text-cyan-400'
@@ -1452,118 +2055,255 @@ export const PocketSniperApp: React.FC = () => {
                 )}
               </AnimatePresence>
 
-              {/* NEXT STAKE DISPLAY (Big bold block with copy icon) */}
-              <div className="text-center pt-1 pb-1">
-                <div className="flex items-center justify-center gap-2 mb-1">
-                  <span className="px-2 py-0.5 rounded-[2px] text-[9px] font-mono font-black uppercase tracking-wider border bg-cyan-500/15 border-cyan-500/40 text-cyan-300">
-                    TRADE MANAGER
-                  </span>
-                  <span className="px-1.5 py-0.5 rounded-[2px] bg-[#121622] border border-white/10 text-[9px] font-mono font-bold text-slate-300">
-                    S#{sessionCounter}
-                  </span>
-                </div>
-
-                <span className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 block mb-0.5">
-                  NEXT STAKE
-                </span>
-                <div className="flex items-center justify-center gap-2">
-                  <span className="text-4xl sm:text-5xl font-mono font-black text-white tracking-tight">
-                    {fmtMoney(nextStake)}
-                  </span>
-                  <button
-                    onClick={copyStake}
-                    className="p-1.5 text-slate-400 hover:text-white transition-colors"
-                    title="Copy stake to clipboard"
-                  >
-                    {isCopied ? (
-                      <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+              {/* Live Goal Progress Strip (Shown whenever Profit Target or Stop Loss Goal is ON) */}
+              {goalsStats.isActive && (
+                <div className="bg-[#0e131e] border border-[#1d2538] rounded-[4px] px-2.5 py-2 space-y-1.5">
+                  <div className="flex items-center justify-between text-[10px] font-mono">
+                    <span className="font-black uppercase tracking-widest text-slate-400">
+                      GOAL
+                    </span>
+                    {goalsConfig.profitTargetOn ? (
+                      <span className="font-bold">
+                        <span className={goalsStats.madeSoFar >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                          {goalsStats.madeSoFar >= 0 ? fmtMoney(goalsStats.madeSoFar) : fmtMoney(goalsStats.madeSoFar)}
+                        </span>
+                        <span className="text-slate-500"> of </span>
+                        <span className="text-emerald-300">{fmtMoney(goalsConfig.profitTargetAmount)}</span>
+                      </span>
                     ) : (
-                      <Copy className="w-5 h-5" />
+                      <span className="text-amber-300 font-bold">
+                        SL Shield: {maskMoney(goalsStats.stopLossAt || 0)}
+                      </span>
                     )}
+                  </div>
+                  {goalsConfig.profitTargetOn && (
+                    <div className="h-1.5 w-full rounded-full bg-slate-800/90 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-300 transition-all duration-300"
+                        style={{ width: `${goalsStats.progressPct}%` }}
+                      />
+                    </div>
+                  )}
+                  {(goalsStats.isProfitGoalHit || goalsStats.isGoalStopLossHit) && (
+                    <div
+                      className={`text-[10px] font-mono font-bold pt-0.5 ${
+                        goalsStats.isProfitGoalHit ? 'text-emerald-400' : 'text-rose-400'
+                      }`}
+                    >
+                      {goalsStats.isProfitGoalHit
+                        ? `🎯 Profit Goal Achieved (+${fmtMoney(goalsStats.madeSoFar)})!`
+                        : `🛑 Goal Stop Loss Hit (${maskMoney(effectiveBalance)})`}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Paused Status Alert Banner */}
+              {isPaused && (
+                <div className="bg-amber-500/10 border border-amber-500/40 rounded-[4px] px-2.5 py-1.5 flex items-center justify-between text-[10px] font-mono text-amber-300">
+                  <span>⏸ Bot Paused — Trade buttons locked</span>
+                  <button
+                    onClick={() => setIsPaused(false)}
+                    className="px-2 py-0.5 rounded-[2px] bg-amber-500 text-black font-black uppercase text-[9px] cursor-pointer"
+                  >
+                    Resume
                   </button>
                 </div>
-                {/* Real-Time Dynamic Algorithm Stage Indicator */}
-                <div className="flex items-center justify-center gap-1.5 mt-1.5">
+              )}
+
+              {/* HERO DISPLAY: NEXT STAKE (Default) OR TODAYS PROFIT (1-Tap Swap) */}
+              <div className="text-center pt-1 pb-1">
+                {/* Sleek Live Today's Profit & Swap Header Row */}
+                <div className="flex items-center justify-center gap-2 mb-1">
+                  <span className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500">
+                    {heroDisplayMode === 'next_stake' ? 'NEXT STAKE' : 'TODAYS PROFIT'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (soundEnabled) playTone('click');
+                      setHeroDisplayMode((m) => (m === 'next_stake' ? 'todays_profit' : 'next_stake'));
+                    }}
+                    title="Swap Hero Display between NEXT STAKE and TODAYS PROFIT"
+                    className="inline-flex items-center gap-1 px-1.5 py-[1px] rounded-[2px] bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 text-[9px] font-mono text-emerald-400 cursor-pointer transition-colors"
+                  >
+                    <ArrowLeftRight className="w-2.5 h-2.5 text-slate-400" />
+                    <span>
+                      {heroDisplayMode === 'next_stake'
+                        ? `Today: ${liveTodaysProfit >= 0 ? `+${fmtMoney(liveTodaysProfit)}` : fmtMoney(liveTodaysProfit)}`
+                        : `Stake: ${fmtMoney(nextStake)}`}
+                    </span>
+                  </button>
+                </div>
+
+                {heroDisplayMode === 'next_stake' ? (
+                  <div className="flex items-center justify-center gap-2">
+                    <span className="text-4xl sm:text-5xl font-mono font-black text-white tracking-tight">
+                      {fmtMoney(nextStake)}
+                    </span>
+                    <button
+                      onClick={copyStake}
+                      className="p-1.5 text-slate-400 hover:text-white transition-colors cursor-pointer"
+                      title="Copy stake to clipboard"
+                    >
+                      {isCopied ? (
+                        <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+                      ) : (
+                        <Copy className="w-5 h-5" />
+                      )}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-center gap-2">
+                    <span
+                      className={`text-4xl sm:text-5xl font-mono font-black tracking-tight ${
+                        liveTodaysProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                      }`}
+                    >
+                      {liveTodaysProfit >= 0
+                        ? `+${fmtMoney(liveTodaysProfit)}`
+                        : fmtMoney(liveTodaysProfit)}
+                    </span>
+                  </div>
+                )}
+
+                {/* Real-Time Dynamic Algorithm Stage Indicator + Session Counter */}
+                <div className="flex items-center justify-center gap-1.5 mt-2 flex-wrap">
                   {nextStakeCalc.phase === 'STAGE_1_BASE' && (
-                    <span className="px-2 py-0.5 rounded-[2px] bg-cyan-500/15 border border-cyan-500/40 text-cyan-300 text-[9px] font-mono font-bold tracking-wider uppercase shadow-[0_0_8px_rgba(6,182,212,0.2)]">
-                      {`DP Base Entry (${fmtMoney(planMetrics.firstStake)})`}
+                    <span className="px-1.5 py-[1px] rounded-[2px] bg-emerald-500/[0.05] border border-emerald-500/20 text-emerald-400/85 text-[9px] font-mono font-medium tracking-wide uppercase">
+                      {`Stage 1: Base Growth (${fmtMoney(planMetrics.firstStake)})`}
                     </span>
                   )}
                   {nextStakeCalc.phase === 'STAGE_2_CUSHION' && (
-                    <span className="px-2 py-0.5 rounded-[2px] bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[9px] font-mono font-bold tracking-wider uppercase shadow-[0_0_8px_rgba(245,158,11,0.2)]">
-                      {`DP Step ${currentStep} Recovery`}
+                    <span className="px-1.5 py-[1px] rounded-[2px] bg-amber-500/[0.05] border border-amber-500/25 text-amber-400/85 text-[9px] font-mono font-medium tracking-wide uppercase">
+                      {`Stage 2: Cushion Defense${currentPL < 0 ? ` (-${fmtMoney(Math.abs(currentPL))})` : ''}`}
                     </span>
                   )}
                   {nextStakeCalc.phase === 'STAGE_2_RECOVERY' && (
-                    <span className="px-2 py-0.5 rounded-[2px] bg-rose-500/15 border border-rose-500/40 text-rose-300 text-[9px] font-mono font-bold tracking-wider uppercase shadow-[0_0_8px_rgba(244,63,94,0.2)]">
-                      {`DP Recovery (${consecutiveLosses}L Defense)`}
+                    <span className="px-1.5 py-[1px] rounded-[2px] bg-rose-500/[0.06] border border-rose-500/25 text-rose-400/90 text-[9px] font-mono font-medium tracking-wide uppercase">
+                      {`Stage 2: Capital Recovery (${consecutiveLosses}L${currentPL < 0 ? ` · -${fmtMoney(Math.abs(currentPL))}` : ''})`}
                     </span>
                   )}
                   {nextStakeCalc.phase === 'STAGE_3_PROFIT_LOCK' && (
-                    <span className="px-2 py-0.5 rounded-[2px] bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[9px] font-mono font-bold tracking-wider uppercase shadow-[0_0_8px_rgba(16,185,129,0.2)]">
-                      DP Final Target Lock
+                    <span className="px-1.5 py-[1px] rounded-[2px] bg-emerald-500/[0.06] border border-emerald-500/25 text-emerald-400/90 text-[9px] font-mono font-medium tracking-wide uppercase">
+                      Stage 3: Profit Target Lock
                     </span>
                   )}
                   {nextStakeCalc.phase === 'GOAL_ACHIEVED' && (
-                    <span className="px-2.5 py-0.5 rounded-[2px] bg-emerald-500/25 border border-emerald-400 text-emerald-200 text-[9px] font-mono font-black tracking-wider uppercase shadow-[0_0_12px_rgba(16,185,129,0.4)]">
+                    <span className="px-2 py-[1px] rounded-[2px] bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-[9px] font-mono font-semibold tracking-wide uppercase">
                       Target Achieved
                     </span>
                   )}
+                  <span
+                    className={`px-1.5 py-[1px] rounded-[2px] border text-[9px] font-mono font-medium tracking-wide transition-colors ${
+                      currentTheme === 'arcade'
+                        ? 'bg-cyan-500/[0.06] border-cyan-500/25 text-cyan-300/85'
+                        : currentTheme === 'zen'
+                        ? 'bg-emerald-500/[0.06] border-emerald-500/25 text-emerald-300/85'
+                        : currentTheme === 'cyber' || currentTheme === 'cyberpunk'
+                        ? 'bg-fuchsia-500/[0.06] border-fuchsia-500/25 text-fuchsia-300/85'
+                        : currentTheme === 'gold'
+                        ? 'bg-amber-500/[0.06] border-amber-500/25 text-amber-300/85'
+                        : currentTheme === 'light'
+                        ? 'bg-slate-200/80 border-slate-300 text-slate-700'
+                        : 'bg-emerald-500/[0.06] border-emerald-500/25 text-emerald-400/85'
+                    }`}
+                  >
+                    S#{sessionCounter}
+                  </span>
                 </div>
               </div>
 
-              {/* SQUARE STEP BOXES (7 Across per Row, e.g. 1..14 or 1..20 with subtle rounded-[3px]) */}
-              <div className="grid grid-cols-7 gap-1.5">
-                {Array.from({ length: tradesAllowed }).map((_, idx) => {
-                  const stepNum = idx + 1;
-                  const cycleStepsCount = tmLiveState.cycleLosses + tmLiveState.cycleWins;
-                  const useCycleSlice = peakResetMT;
-                  const trade = useCycleSlice
-                    ? cycleStepsCount === 0
-                      ? undefined
-                      : sessionTrades.slice(-cycleStepsCount)[idx]
-                    : sessionTrades.find((t) => t.step === stepNum);
-                  const activeStepTarget = useCycleSlice ? cycleStepsCount + 1 : currentStep;
-                  const isCurrent = stepNum === activeStepTarget && sessionActive;
+              {/* SQUARE STEP BOXES WITH FIREFLY ORBITING LIGHT + JUGGLING STACKS ORBS (7 Across per Row) */}
+              <div className="relative">
+                {stepOrbsEnabled && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 z-10 overflow-visible"
+                  >
+                    <span
+                      className={`aladdin-step-juggle-orb juggle-a ${
+                        !orbColorShiftEnabled ? 'aladdin-orb-static-a' : ''
+                      }`}
+                    />
+                    <span
+                      className={`aladdin-step-juggle-orb juggle-b ${
+                        !orbColorShiftEnabled ? 'aladdin-orb-static-b' : ''
+                      }`}
+                    />
+                    <span
+                      className={`aladdin-step-juggle-orb juggle-c ${
+                        !orbColorShiftEnabled ? 'aladdin-orb-static-c' : ''
+                      }`}
+                    />
+                  </div>
+                )}
 
-                  let borderStyle = 'bg-[#121620] border-[#1b2233] text-slate-600';
-                  if (trade?.result === 'WIN') {
-                    borderStyle = 'bg-[#064e3b]/30 border-emerald-500 text-emerald-400 font-bold';
-                  } else if (trade?.result === 'LOSS') {
-                    borderStyle = 'bg-[#4c0519]/30 border-rose-500 text-rose-400 font-bold';
-                  } else if (isCurrent) {
-                    borderStyle = 'bg-[#181f2f] border-white text-white shadow-[0_0_10px_rgba(255,255,255,0.4)] font-black ring-1 ring-white/50';
-                  }
+                <div className="grid grid-cols-7 gap-1.5 relative z-0">
+                  {Array.from({ length: tradesAllowed }).map((_, idx) => {
+                    const stepNum = idx + 1;
+                    const cycleStepsCount = tmLiveState.cycleLosses + tmLiveState.cycleWins;
+                    const useCycleSlice = peakResetMT;
+                    const trade = useCycleSlice
+                      ? cycleStepsCount === 0
+                        ? undefined
+                        : activeSessionTrades.slice(-cycleStepsCount)[idx]
+                      : activeSessionTrades[idx];
+                    const activeStepTarget = useCycleSlice ? cycleStepsCount + 1 : currentStep;
+                    const isCurrent = stepNum === activeStepTarget && sessionActive;
 
-                  return (
-                    <div
-                      key={stepNum}
-                      className={`h-9 rounded-[3px] border flex items-center justify-center text-xs font-mono transition-all select-none ${borderStyle}`}
-                    >
-                      {stepNum}
-                    </div>
-                  );
-                })}
+                    let borderStyle = 'bg-[#121620] border-[#1b2233] text-slate-600';
+                    if (trade?.result === 'WIN') {
+                      borderStyle = 'bg-[#064e3b]/30 border-emerald-500 text-emerald-400 font-bold';
+                    } else if (trade?.result === 'LOSS') {
+                      borderStyle = 'bg-[#4c0519]/30 border-rose-500 text-rose-400 font-bold';
+                    } else if (isCurrent) {
+                      borderStyle = 'bg-[#181f2f] border-white/80 text-white font-black shadow-[0_0_8px_rgba(255,255,255,0.22)]';
+                    }
+
+                    const isRecoveryStep =
+                      nextStakeCalc.phase === 'STAGE_2_RECOVERY' ||
+                      nextStakeCalc.phase === 'STAGE_2_CUSHION';
+
+                    return (
+                      <div
+                        key={stepNum}
+                        className={`relative overflow-visible h-9 rounded-[3px] border flex items-center justify-center text-xs font-mono transition-all select-none ${borderStyle}`}
+                      >
+                        {activeStepOrbEnabled && isCurrent && (
+                          <span
+                            className={`aladdin-firefly-dot ${isRecoveryStep ? 'recovery' : ''} ${
+                              isPaused ? 'paused' : ''
+                            }`}
+                          />
+                        )}
+                        {stepNum}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
 
               {/* 6-GRID MATRIX CARD (Square borders, rounded-[4px]) */}
               <div className="bg-[#10141e] border border-[#1b2233] rounded-[4px] overflow-hidden divide-y divide-[#1b2233]">
-                {/* Row 1: Balance & Target */}
+                {/* Row 1: Balance & Target / Next Stake (when Hero swapped) */}
                 <div className="grid grid-cols-2 divide-x divide-[#1b2233] p-2.5">
                   <div>
                     <span className="text-[9px] font-black uppercase text-slate-500 block">
                       BALANCE
                     </span>
                     <span className="text-sm font-mono font-bold text-white">
-                      {fmtMoney(effectiveBalance)}
+                      {maskMoney(effectiveBalance)}
                     </span>
                   </div>
                   <div className="pl-3">
                     <span className="text-[9px] font-black uppercase text-slate-500 block">
-                      TARGET
+                      {heroDisplayMode === 'todays_profit' ? 'NEXT STAKE' : 'TARGET'}
                     </span>
                     <span className="text-sm font-mono font-bold text-white">
-                      {fmtMoney(planMetrics.capitalGoal)}
+                      {heroDisplayMode === 'todays_profit'
+                        ? fmtMoney(nextStake)
+                        : fmtMoney(planMetrics.capitalGoal)}
                     </span>
                   </div>
                 </div>
@@ -1606,14 +2346,21 @@ export const PocketSniperApp: React.FC = () => {
                     <div className="flex items-center gap-1.5 mt-0.5">
                       <select
                         value={payoutRate}
-                        onChange={(e) => handlePayoutChange(Number(e.target.value))}
+                        onChange={(e) => {
+                          const nextRate = Number(e.target.value);
+                          setPayoutMode(nextRate === 92 ? 'auto' : 'manual');
+                          setPayoutInput(String(nextRate));
+                          handlePayoutChange(nextRate);
+                        }}
                         className="bg-black/60 border border-white/10 rounded-[2px] px-1.5 py-0.5 text-xs font-mono font-bold text-white outline-none cursor-pointer"
                       >
-                        {[80, 82, 85, 88, 90, 92, 95].map((p) => (
-                          <option key={p} value={p}>
-                            {p}%
-                          </option>
-                        ))}
+                        {Array.from(new Set([80, 82, 85, 88, 90, 92, 95, payoutRate]))
+                          .sort((a, b) => a - b)
+                          .map((p) => (
+                            <option key={p} value={p}>
+                              {p}%
+                            </option>
+                          ))}
                       </select>
                     </div>
                   </div>
@@ -1636,33 +2383,36 @@ export const PocketSniperApp: React.FC = () => {
                 </div>
               </div>
 
-              {/* Slim Live Sheet Status Strip */}
-              <div className="flex flex-wrap items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-[3px] bg-[#0d121c] border border-[#1b2233] text-[10px] font-mono text-slate-400">
-                <span>
-                  Min Req:{' '}
-                  <strong
-                    className={
-                      effectiveBalance >= minCapRequired
-                        ? 'text-emerald-400'
-                        : 'text-amber-300'
-                    }
-                  >
-                    {fmtMoney(minCapRequired)}
-                  </strong>
-                </span>
-                <span>
-                  SL:{' '}
-                  <strong className="text-rose-400">
-                    {fmtMoney(tmPlanMetrics.stopLossBalance)} ({stopLossPercent}%)
-                  </strong>
-                </span>
-                <span>
-                  Events:{' '}
-                  <strong className="text-slate-200">
-                    {tmLiveState.eventsWon}W/{tmLiveState.eventsLost}L ({tmLiveState.eventWinRate.toFixed(0)}%)
-                  </strong>
-                </span>
-              </div>
+              {/* Slim Live Sheet Status Strip (hidden in Compact Mode) */}
+              {!compactMode && (
+                <div className="flex flex-wrap items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-[3px] bg-[#0d121c] border border-[#1b2233] text-[10px] font-mono text-slate-400">
+                  <span>
+                    Min Req:{' '}
+                    <strong
+                      className={
+                        effectiveBalance >= minCapRequired
+                          ? 'text-emerald-400'
+                          : 'text-amber-300'
+                      }
+                    >
+                      {fmtMoney(minCapRequired)}
+                    </strong>
+                  </span>
+                  <span>
+                    SL:{' '}
+                    <strong className="text-rose-400">
+                      {maskMoney(tmPlanMetrics.stopLossBalance)} ({stopLossPercent}%)
+                    </strong>
+                  </span>
+                  <span>
+                    Events:{' '}
+                    <strong className="text-slate-200">
+                      {tmLiveState.eventsWon}W/{tmLiveState.eventsLost}L
+                      {tiesCount > 0 ? `/${tiesCount}T` : ''} ({tmLiveState.eventWinRate.toFixed(0)}%)
+                    </strong>
+                  </span>
+                </div>
+              )}
 
               {/* Trade Manager Stop Loss / Low Trade Alert */}
               {tmLiveState.isStopLossHit && (
@@ -1792,26 +2542,26 @@ export const PocketSniperApp: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Manual Quick Settlement Controls */}
+                  {/* Manual Quick Settlement Controls (Force WIN / LOSS) */}
                   <div className="grid grid-cols-2 gap-2 pt-1 border-t border-white/10">
                     <button
                       onClick={() => handleTradeSettled('WIN', activeLiveOrder, activeLiveOrder.entryPrice)}
-                      className="py-1.5 px-2 rounded-[3px] bg-emerald-600/80 hover:bg-emerald-500 text-white font-mono font-black text-xs flex items-center justify-center gap-1.5 border border-emerald-400 transition-colors"
+                      className="py-1.5 px-2 rounded-[3px] bg-emerald-600/80 hover:bg-emerald-500 text-white font-mono font-black text-xs flex items-center justify-center gap-1 border border-emerald-400 transition-colors cursor-pointer"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Force WIN</span>
+                      <span>WIN</span>
                     </button>
                     <button
                       onClick={() => handleTradeSettled('LOSS', activeLiveOrder, activeLiveOrder.entryPrice)}
-                      className="py-1.5 px-2 rounded-[3px] bg-rose-600/80 hover:bg-rose-500 text-white font-mono font-black text-xs flex items-center justify-center gap-1.5 border border-rose-400 transition-colors"
+                      className="py-1.5 px-2 rounded-[3px] bg-rose-600/80 hover:bg-rose-500 text-white font-mono font-black text-xs flex items-center justify-center gap-1 border border-rose-400 transition-colors cursor-pointer"
                     >
                       <AlertTriangle className="w-3.5 h-3.5" />
-                      <span>Force LOSS</span>
+                      <span>LOSS</span>
                     </button>
                   </div>
                 </div>
               ) : (
-                /* Primary Trading Action Buttons (BUY/SELL or WIN/LOSS with Center Mode Switch Button) */
+                /* Primary Trading Action Buttons (BUY/SELL or WIN/TIE/LOSS with Center Mode Switch Button) */
                 <div className="space-y-2">
                   {tradeActionMode === 'BUY_SELL' ? (
                     <div key="mode-buy-sell" className="flex items-center gap-2">
@@ -1820,6 +2570,7 @@ export const PocketSniperApp: React.FC = () => {
                         key="btn-buy"
                         onClick={() => handleExecuteOrder('BUY')}
                         disabled={
+                          isPaused ||
                           !sessionActive ||
                           winsLeft === 0 ||
                           tradesRemaining === 0 ||
@@ -1850,6 +2601,7 @@ export const PocketSniperApp: React.FC = () => {
                         key="btn-sell"
                         onClick={() => handleExecuteOrder('SELL')}
                         disabled={
+                          isPaused ||
                           !sessionActive ||
                           winsLeft === 0 ||
                           tradesRemaining === 0 ||
@@ -1868,12 +2620,13 @@ export const PocketSniperApp: React.FC = () => {
                         key="btn-win"
                         onClick={() => recordTradeOutcome('WIN')}
                         disabled={
+                          isPaused ||
                           !sessionActive ||
                           winsLeft === 0 ||
                           tradesRemaining === 0 ||
                           effectiveBalance <= 0
                         }
-                        className="flex-1 py-3 px-2 rounded-[4px] bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-black text-xs flex items-center justify-center gap-1.5 border border-emerald-400/80 shadow-[0_0_12px_rgba(16,185,129,0.3)] active:scale-[0.98] transition-transform disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer select-none touch-manipulation"
+                        className="flex-1 py-3 px-2 rounded-[4px] bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 border border-emerald-400/80 shadow-[0_0_15px_rgba(16,185,129,0.35)] active:scale-[0.98] transition-transform disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer select-none touch-manipulation"
                       >
                         <CheckCircle2 className="w-4 h-4 shrink-0" />
                         <span className="truncate">WIN (+{fmtMoney(nextStake * (payoutRate / 100))})</span>
@@ -1898,12 +2651,13 @@ export const PocketSniperApp: React.FC = () => {
                         key="btn-loss"
                         onClick={() => recordTradeOutcome('LOSS')}
                         disabled={
+                          isPaused ||
                           !sessionActive ||
                           winsLeft === 0 ||
                           tradesRemaining === 0 ||
                           effectiveBalance <= 0
                         }
-                        className="flex-1 py-3 px-2 rounded-[4px] bg-gradient-to-r from-rose-600 to-rose-500 hover:from-rose-500 hover:to-rose-400 text-white font-black text-xs flex items-center justify-center gap-1.5 border border-rose-400/80 shadow-[0_0_12px_rgba(244,63,94,0.3)] active:scale-[0.98] transition-transform disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer select-none touch-manipulation"
+                        className="flex-1 py-3 px-2 rounded-[4px] bg-gradient-to-r from-rose-600 to-rose-500 hover:from-rose-500 hover:to-rose-400 text-white font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 border border-rose-400/80 shadow-[0_0_15px_rgba(244,63,94,0.35)] active:scale-[0.98] transition-transform disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer select-none touch-manipulation"
                       >
                         <AlertTriangle className="w-4 h-4 shrink-0" />
                         <span className="truncate">LOSS (-{fmtMoney(nextStake)})</span>
@@ -1911,23 +2665,31 @@ export const PocketSniperApp: React.FC = () => {
                     </div>
                   )}
 
-                  {/* SESSION CONTROLS: END SESSION & RESET SESSION */}
+                  {/* SESSION CONTROLS: DYNAMIC END SESSION & RESET SESSION */}
                   <div className="grid grid-cols-2 gap-2 pt-0.5">
                     <button
                       onClick={() => endSession()}
-                      className={`py-2 px-2 rounded-[4px] text-xs font-black uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                      className={`py-2 px-2.5 rounded-[4px] text-xs font-bold tracking-wide transition-all cursor-pointer flex items-center justify-center gap-1.5 min-w-0 ${
                         currentPL > 0
-                          ? 'bg-emerald-500/25 border-2 border-emerald-400 text-emerald-300 shadow-[0_0_20px_rgba(16,185,129,0.85)] animate-pulse'
+                          ? 'bg-emerald-500/20 border border-emerald-400 text-emerald-300 shadow-[0_0_14px_rgba(16,185,129,0.35)]'
+                          : currentPL < 0
+                          ? 'bg-rose-500/10 border border-rose-500/40 text-rose-300 hover:bg-rose-500/20'
                           : 'bg-[#141924] hover:bg-[#1b2230] border border-white/10 text-slate-400 hover:text-white'
                       }`}
                     >
                       <Award className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">End {currentPL > 0 ? `(+${fmtMoney(currentPL, 0)})` : ''}</span>
+                      <span className="truncate">
+                        {currentPL > 0
+                          ? `Keep +${fmtMoney(currentPL)}`
+                          : currentPL < 0
+                          ? `Take -${fmtMoney(Math.abs(currentPL))}`
+                          : 'End session'}
+                      </span>
                     </button>
 
                     <button
                       onClick={() => resetEntireSession()}
-                      className="py-2 px-2 rounded-[4px] bg-[#141924] hover:bg-[#1b2230] border border-amber-500/40 text-amber-300 hover:text-amber-200 text-xs font-bold font-mono transition-all cursor-pointer flex items-center justify-center gap-1.5"
+                      className="py-2 px-2.5 rounded-[4px] bg-[#141924] hover:bg-[#1b2230] border border-amber-500/40 text-amber-300 hover:text-amber-200 text-xs font-bold font-mono transition-all cursor-pointer flex items-center justify-center gap-1.5 min-w-0"
                     >
                       <RotateCcw className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                       <span className="truncate">Reset</span>
@@ -1936,95 +2698,440 @@ export const PocketSniperApp: React.FC = () => {
                 </div>
               )}
 
-              {/* SLIM REAL-TIME SESSION TRADE LOG */}
-              {sessionTrades.length > 0 && (
-                <div className="space-y-0.5 pt-1 max-h-24 overflow-y-auto hide-scrollbar">
-                  {sessionTrades
-                    .slice()
-                    .reverse()
-                    .map((t) => (
-                      <div
-                        key={t.step}
-                        className="flex items-center justify-between text-[10px] font-mono px-2 py-0.5 rounded-[2px] bg-[#0d111a] border border-white/[0.04] leading-tight"
-                      >
-                        <div className="flex items-center gap-2">
-                          <span className="text-slate-500 text-[9px] w-3">#{t.step}</span>
-                          <span
-                            className={`font-black text-[10px] w-9 ${
-                              t.result === 'WIN' ? 'text-emerald-400' : 'text-rose-400'
-                            }`}
-                          >
-                            {t.result}
-                          </span>
-                          <span className="text-slate-200 font-bold">{fmtMoney(t.stake)}</span>
-                          {t.direction && (
+              {/* LIVE MINI LOG BELOW END / RESET (Toggled via Mini Log Switch) */}
+              {miniLogEnabled && sessionTrades.length > 0 && (
+                <div className="space-y-1 pt-1">
+                  <div className="flex items-center justify-between text-[9px] font-black uppercase tracking-wider text-slate-500 px-0.5">
+                    <span>MINI LOG</span>
+                    <span>
+                      {sessionTrades.length} {sessionTrades.length === 1 ? 'trade' : 'trades'}
+                    </span>
+                  </div>
+                  <div className="space-y-0.5 max-h-28 overflow-y-auto hide-scrollbar">
+                    {sessionTrades
+                      .slice()
+                      .reverse()
+                      .map((t, revIdx) => (
+                        <div
+                          key={`${t.step}-${revIdx}-${t.result}`}
+                          className="flex items-center justify-between text-[10px] font-mono px-2 py-1 rounded-[2px] bg-[#0d111a] border border-white/[0.04] leading-tight"
+                        >
+                          <div className="flex items-center gap-2">
+                            <span className="text-slate-500 text-[9px] w-4">#{t.step}</span>
                             <span
-                              className={`text-[8px] font-bold px-1 rounded-[1px] ${
-                                t.direction === 'BUY'
-                                  ? 'bg-emerald-500/15 text-emerald-400'
-                                  : 'bg-rose-500/15 text-rose-400'
+                              className={`font-black text-[10px] w-9 ${
+                                t.result === 'WIN'
+                                  ? 'text-emerald-400'
+                                  : t.result === 'TIE'
+                                  ? 'text-sky-400'
+                                  : 'text-rose-400'
                               }`}
                             >
-                              {t.direction}
+                              {t.result}
                             </span>
-                          )}
+                            <span className="text-slate-200 font-bold">{fmtMoney(t.stake)}</span>
+                            {t.direction && (
+                              <span
+                                className={`text-[8px] font-bold px-1 rounded-[1px] ${
+                                  t.direction === 'BUY'
+                                    ? 'bg-emerald-500/15 text-emerald-400'
+                                    : 'bg-rose-500/15 text-rose-400'
+                                }`}
+                              >
+                                {t.direction}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 text-[9px]">
+                            {t.result === 'WIN' && (
+                              <span className="text-slate-500">{t.payoutRate}%</span>
+                            )}
+                            <span className="text-slate-400 font-medium">
+                              {maskMoney(t.balanceAfter)}
+                            </span>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-2 text-[9px]">
-                          {t.result === 'WIN' && (
-                            <span className="text-slate-500">{t.payoutRate}%</span>
-                          )}
-                          <span className="text-slate-400 font-medium">
-                            {fmtMoney(t.balanceAfter)}
-                          </span>
-                        </div>
-                      </div>
-                    ))}
+                      ))}
+                  </div>
                 </div>
               )}
 
-              {/* LIVE CHART (SCREENSHOT MATCH: MINIMAL & CLEAN) */}
-              <div className="pt-2">
-                <PocketSniperLiveChart
-                  asset={selectedAsset}
-                  onAssetChange={setSelectedAsset}
-                  payoutRate={payoutRate}
-                  nextStake={nextStake}
-                  activeOrder={activeLiveOrder}
-                  onTradeSettled={handleTradeSettled}
-                  onPriceChange={handlePriceChange}
-                  onOrderTrigger={handleChartOrderTrigger}
-                  selectedDuration={selectedChartDuration}
-                  onDurationChange={setSelectedChartDuration}
-                  isSessionActive={
-                    sessionActive && winsLeft > 0 && tradesRemaining > 0 && effectiveBalance > 0
-                  }
-                />
+              {/* LIVE CHART (Hidden cleanly when Compact Mode is ON) */}
+              {!compactMode && (
+                <div className="pt-2">
+                  <PocketSniperLiveChart
+                    asset={selectedAsset}
+                    onAssetChange={setSelectedAsset}
+                    payoutRate={payoutRate}
+                    nextStake={nextStake}
+                    activeOrder={activeLiveOrder}
+                    onTradeSettled={handleTradeSettled}
+                    onPriceChange={handlePriceChange}
+                    onOrderTrigger={handleChartOrderTrigger}
+                    selectedDuration={selectedChartDuration}
+                    onDurationChange={setSelectedChartDuration}
+                    isSessionActive={
+                      !isPaused &&
+                      sessionActive &&
+                      winsLeft > 0 &&
+                      tradesRemaining > 0 &&
+                      effectiveBalance > 0
+                    }
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 1.5: GOALS RUNNER TAB (PROFIT TARGET + STOP LOSS + 6 LIVE METRICS) */}
+          {activeTab === 'goals' && (
+            <div className="space-y-3.5">
+              {/* Dual Goal Inputs & Switches */}
+              <div className="grid grid-cols-2 gap-2.5">
+                {/* Profit Target ($) */}
+                <div className="bg-[#10141e] border border-[#1b2233] rounded-[4px] p-3 space-y-2.5">
+                  <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 block">
+                    PROFIT TARGET
+                  </span>
+                  <div className="flex items-center bg-black/50 border border-white/10 rounded-[3px] px-2 py-1.5">
+                    <span className="text-xs font-mono font-bold text-slate-400 mr-1">
+                      {TRADE_MANAGER_CURRENCIES[tmCurrency]?.symbol || '$'}
+                    </span>
+                    <input
+                      type="number"
+                      min={1}
+                      step={5}
+                      value={goalsConfig.profitTargetAmount}
+                      onChange={(e) => {
+                        const val = Math.max(1, round2(Number(e.target.value) || 1));
+                        setGoalsConfig((p) => ({ ...p, profitTargetAmount: val }));
+                      }}
+                      className="w-full bg-transparent text-sm font-mono font-black text-white outline-none"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={toggleGoalProfitTarget}
+                    className="flex items-center gap-2 cursor-pointer select-none"
+                  >
+                    <span
+                      className={`w-9 h-5 rounded-full p-0.5 transition-colors flex items-center ${
+                        goalsConfig.profitTargetOn
+                          ? 'bg-amber-500 justify-end shadow-[0_0_10px_rgba(245,158,11,0.45)]'
+                          : 'bg-slate-700 justify-start'
+                      }`}
+                    >
+                      <span className="w-4 h-4 rounded-full bg-white block" />
+                    </span>
+                    <span
+                      className={`text-xs font-bold ${
+                        goalsConfig.profitTargetOn ? 'text-amber-300' : 'text-slate-400'
+                      }`}
+                    >
+                      {goalsConfig.profitTargetOn ? 'On' : 'Off'}
+                    </span>
+                  </button>
+                </div>
+
+                {/* Stop Loss (%) */}
+                <div className="bg-[#10141e] border border-[#1b2233] rounded-[4px] p-3 space-y-2.5">
+                  <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 block">
+                    STOP LOSS
+                  </span>
+                  <div className="flex items-center bg-black/50 border border-white/10 rounded-[3px] px-2 py-1.5">
+                    <input
+                      type="number"
+                      min={1}
+                      max={95}
+                      step={1}
+                      value={goalsConfig.stopLossPercent}
+                      onChange={(e) => {
+                        const val = Math.max(1, Math.min(95, Math.round(Number(e.target.value) || 1)));
+                        setGoalsConfig((p) => ({ ...p, stopLossPercent: val }));
+                      }}
+                      className="w-full bg-transparent text-sm font-mono font-black text-white outline-none"
+                    />
+                    <span className="text-xs font-mono font-bold text-slate-400 ml-1">%</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={toggleGoalStopLoss}
+                    className="flex items-center gap-2 cursor-pointer select-none"
+                  >
+                    <span
+                      className={`w-9 h-5 rounded-full p-0.5 transition-colors flex items-center ${
+                        goalsConfig.stopLossOn
+                          ? 'bg-rose-500 justify-end shadow-[0_0_10px_rgba(244,63,94,0.45)]'
+                          : 'bg-slate-700 justify-start'
+                      }`}
+                    >
+                      <span className="w-4 h-4 rounded-full bg-white block" />
+                    </span>
+                    <span
+                      className={`text-xs font-bold ${
+                        goalsConfig.stopLossOn ? 'text-rose-300' : 'text-slate-400'
+                      }`}
+                    >
+                      {goalsConfig.stopLossOn ? 'On' : 'Off'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {/* 2x3 Live Goal Metric Cards */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="bg-[#10141e] border border-[#1b2233] rounded-[4px] p-2.5">
+                  <span className="text-[9px] font-black uppercase text-slate-500 block mb-1">
+                    ACCOUNT GAIN
+                  </span>
+                  <span className="text-sm font-mono font-bold text-white">
+                    {goalsStats.accountGainPct !== null
+                      ? `${goalsStats.accountGainPct.toFixed(2)}%`
+                      : '—'}
+                  </span>
+                </div>
+
+                <div className="bg-[#10141e] border border-[#1b2233] rounded-[4px] p-2.5">
+                  <span className="text-[9px] font-black uppercase text-slate-500 block mb-1">
+                    CAPITAL FINAL
+                  </span>
+                  <span className="text-sm font-mono font-bold text-white">
+                    {goalsStats.capitalFinal !== null ? maskMoney(goalsStats.capitalFinal) : '—'}
+                  </span>
+                </div>
+
+                <div className="bg-[#10141e] border border-[#1b2233] rounded-[4px] p-2.5">
+                  <span className="text-[9px] font-black uppercase text-slate-500 block mb-1">
+                    STARTED FROM
+                  </span>
+                  <span className="text-sm font-mono font-bold text-white">
+                    {goalsStats.startedFrom !== null ? maskMoney(goalsStats.startedFrom) : '—'}
+                  </span>
+                </div>
+
+                <div className="bg-[#10141e] border border-[#1b2233] rounded-[4px] p-2.5">
+                  <span className="text-[9px] font-black uppercase text-slate-500 block mb-1">
+                    STOP LOSS AT
+                  </span>
+                  <span className="text-sm font-mono font-bold text-rose-400">
+                    {goalsStats.stopLossAt !== null ? maskMoney(goalsStats.stopLossAt) : '—'}
+                  </span>
+                </div>
+
+                <div className="bg-[#10141e] border border-[#1b2233] rounded-[4px] p-2.5">
+                  <span className="text-[9px] font-black uppercase text-slate-500 block mb-1">
+                    MADE SO FAR
+                  </span>
+                  <span
+                    className={`text-sm font-mono font-bold ${
+                      !goalsStats.isActive
+                        ? 'text-slate-400'
+                        : goalsStats.madeSoFar >= 0
+                        ? 'text-emerald-400'
+                        : 'text-rose-400'
+                    }`}
+                  >
+                    {!goalsStats.isActive
+                      ? '—'
+                      : goalsStats.madeSoFar >= 0
+                      ? `+${fmtMoney(goalsStats.madeSoFar)}`
+                      : fmtMoney(goalsStats.madeSoFar)}
+                  </span>
+                </div>
+
+                <div className="bg-[#10141e] border border-[#1b2233] rounded-[4px] p-2.5">
+                  <span className="text-[9px] font-black uppercase text-slate-500 block mb-1">
+                    STILL TO GO
+                  </span>
+                  <span className="text-sm font-mono font-bold text-white">
+                    {goalsStats.stillToGo !== null ? fmtMoney(goalsStats.stillToGo) : '—'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Live Goal Progress Bar & Status Footer Box */}
+              {goalsStats.isActive && goalsConfig.profitTargetOn && (
+                <div className="bg-[#10141e] border border-[#1b2233] rounded-[4px] p-2.5 space-y-1.5">
+                  <div className="flex items-center justify-between text-[10px] font-mono">
+                    <span className="text-slate-400 font-bold">PROGRESS</span>
+                    <span className="text-emerald-400 font-black">
+                      {goalsStats.progressPct.toFixed(1)}%
+                    </span>
+                  </div>
+                  <div className="h-2 w-full rounded-full bg-slate-800 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-300 transition-all duration-300"
+                      style={{ width: `${goalsStats.progressPct}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div
+                className={`rounded-[4px] p-3 border text-xs leading-relaxed ${
+                  goalsStats.isProfitGoalHit
+                    ? 'bg-emerald-950/35 border-emerald-500/50 text-emerald-200'
+                    : goalsStats.isGoalStopLossHit
+                    ? 'bg-rose-950/35 border-rose-500/50 text-rose-200'
+                    : goalsStats.isActive
+                    ? 'bg-amber-950/20 border-amber-500/40 text-amber-200/90'
+                    : 'bg-[#10141e] border-[#1b2233] text-slate-400'
+                }`}
+              >
+                {!goalsStats.isActive ? (
+                  <p>
+                    Switch on a profit target, a stop loss, or both. The run starts from your balance the moment you do.
+                  </p>
+                ) : goalsStats.isProfitGoalHit ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold">
+                      Target Hit! Made +{fmtMoney(goalsStats.madeSoFar)} from {maskMoney(goalsStats.startedFrom || 0)}.
+                    </span>
+                    <button
+                      onClick={() =>
+                        setGoalsConfig((p) => ({ ...p, startedFrom: round2(effectiveBalance) }))
+                      }
+                      className="px-2 py-1 rounded-[3px] bg-emerald-500 text-black text-[10px] font-black uppercase cursor-pointer shrink-0"
+                    >
+                      New Run
+                    </button>
+                  </div>
+                ) : goalsStats.isGoalStopLossHit ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold">
+                      Stop Loss Triggered at {maskMoney(goalsStats.stopLossAt || 0)}. Switch off to reset.
+                    </span>
+                    <button
+                      onClick={() =>
+                        setGoalsConfig((p) => ({
+                          ...p,
+                          profitTargetOn: false,
+                          stopLossOn: false,
+                          startedFrom: null,
+                        }))
+                      }
+                      className="px-2 py-1 rounded-[3px] bg-rose-500 text-white text-[10px] font-black uppercase cursor-pointer shrink-0"
+                    >
+                      Stop Run
+                    </button>
+                  </div>
+                ) : (
+                  <p>
+                    Running from{' '}
+                    <strong className="text-amber-300 font-mono">
+                      {maskMoney(goalsStats.startedFrom || 0)}
+                    </strong>
+                    .{' '}
+                    {goalsConfig.stopLossOn
+                      ? `Stop loss armed at ${maskMoney(goalsStats.stopLossAt || 0)} (-${goalsConfig.stopLossPercent}%).`
+                      : 'No stop loss on this run.'}{' '}
+                    Switch both off to stop and clear it.
+                  </p>
+                )}
+              </div>
+
+              {/* Goals Reset Controls */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={!goalsStats.isActive}
+                  onClick={() => {
+                    if (soundEnabled) playTone('click');
+                    setGoalsConfig((p) => ({ ...p, startedFrom: round2(effectiveBalance) }));
+                    setGoalsRunRestarted(true);
+                    setTimeout(() => setGoalsRunRestarted(false), 1800);
+                  }}
+                  className="py-2 px-2.5 rounded-[4px] border border-emerald-500/35 bg-[#0e1916] hover:bg-[#13241f] text-xs font-bold text-emerald-300 flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                  title="Restart run progress from current live balance"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span>{goalsRunRestarted ? 'Run Restarted!' : 'Restart Run'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (soundEnabled) playTone('click');
+                    setGoalsConfig({
+                      profitTargetOn: false,
+                      profitTargetAmount: 100,
+                      stopLossOn: false,
+                      stopLossPercent: 20,
+                      startedFrom: null,
+                    });
+                    setGoalsResetDone(true);
+                    setTimeout(() => setGoalsResetDone(false), 2000);
+                  }}
+                  className="py-2 px-2.5 rounded-[4px] border border-amber-500/35 bg-[#19150d] hover:bg-[#231d12] text-xs font-bold text-amber-300 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  title="Stop run and reset Profit Target ($100) & Stop Loss (20%) to defaults"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span>{goalsResetDone ? 'Goals Reset!' : 'Reset Goals'}</span>
+                </button>
               </div>
             </div>
           )}
 
-          {/* TAB 2: SETTINGS (PARAMETER CARDS + SHEET CONTROLS) */}
+          {/* TAB 2: SETTINGS (PARAMETER CARDS + SHEET CONTROLS + V2 PREFERENCES) */}
           {activeTab === 'settings' && (
             <div className="space-y-3.5">
+              {/* Pinned Goal Progress Strip in Settings when active */}
+              {goalsStats.isActive && (
+                <div className="bg-[#0e131e] border border-[#1d2538] rounded-[4px] px-2.5 py-2 space-y-1.5">
+                  <div className="flex items-center justify-between text-[10px] font-mono">
+                    <span className="font-black uppercase tracking-widest text-slate-400">
+                      GOAL
+                    </span>
+                    <span className="font-bold">
+                      <span className="text-emerald-400">{fmtMoney(goalsStats.madeSoFar)}</span>
+                      <span className="text-slate-500"> of </span>
+                      <span className="text-emerald-300">
+                        {fmtMoney(goalsConfig.profitTargetAmount)}
+                      </span>
+                    </span>
+                  </div>
+                  {goalsConfig.profitTargetOn && (
+                    <div className="h-1.5 w-full rounded-full bg-slate-800/90 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-300 transition-all duration-300"
+                        style={{ width: `${goalsStats.progressPct}%` }}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Account Balance Banner */}
               <div className="bg-[#121622] border border-[#1b2233] p-3 rounded-[4px] flex items-center justify-between">
                 <div>
                   <span className="text-xs font-bold text-white block">
-                    Balance {fmtMoney(balance)}
-                  </span>
-                  <span className="text-[10px] text-slate-500">
-                    Starting Capital
+                    Balance {maskMoney(balance)}
                   </span>
                 </div>
                 <input
-                  type="number"
-                  step={0.01}
-                  value={balance}
+                  type="text"
+                  inputMode="decimal"
+                  value={balanceInput}
+                  onFocus={() => {
+                    isEditingBalanceRef.current = true;
+                  }}
                   onChange={(e) => {
-                    const b = Math.max(0, Number(e.target.value) || 0);
+                    const raw = e.target.value;
+                    if (!/^\d*(\.\d{0,2})?$/.test(raw)) return;
+                    setBalanceInput(raw);
+                    if (raw === '' || raw === '.') return;
+                    const b = round2(Math.max(0, Number(raw) || 0));
                     setBalance(b);
                     setCurrentBalance(b);
                     setSessionStartBalance(b);
+                  }}
+                  onBlur={() => {
+                    isEditingBalanceRef.current = false;
+                    const parsed = round2(Math.max(0, Number(balanceInput) || 0));
+                    setBalance(parsed);
+                    setCurrentBalance(parsed);
+                    setSessionStartBalance(parsed);
+                    setBalanceInput(parsed.toFixed(2));
                   }}
                   className="w-28 bg-black/60 border border-white/10 rounded-[3px] px-2 py-1 text-xs font-mono text-right text-emerald-400 outline-none"
                 />
@@ -2040,8 +3147,15 @@ export const PocketSniperApp: React.FC = () => {
                     {tradesAllowed}T / {winsNeeded}W
                   </span>
                 </div>
-                <div className="grid grid-cols-7 gap-1">
-                  {(['10/2', '10/3', '10/4', '12/2', '12/3', '14/2', '20/4'] as const).map((p) => {
+                <div
+                  className="flex items-center gap-1.5 w-full min-w-0 overflow-x-auto touch-pan-x hide-scrollbar whitespace-nowrap"
+                  onWheel={(e) => {
+                    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                      e.currentTarget.scrollLeft += e.deltaY;
+                    }
+                  }}
+                >
+                  {ALADDIN_MATRIX_PRESETS.map((p) => {
                     const [t, w] = p.split('/').map(Number);
                     const isSelected = tradesAllowed === t && winsNeeded === w;
                     return (
@@ -2053,7 +3167,7 @@ export const PocketSniperApp: React.FC = () => {
                           setTradesAllowed(t);
                           setWinsNeeded(w);
                         }}
-                        className={`py-1.5 rounded-[3px] text-[10px] font-mono font-bold transition-all border cursor-pointer ${
+                        className={`shrink-0 px-2.5 py-1.5 rounded-[3px] text-[10px] font-mono font-bold transition-all border cursor-pointer ${
                           isSelected
                             ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.2)]'
                             : 'bg-[#121622] border-white/5 text-slate-400 hover:text-white'
@@ -2063,6 +3177,53 @@ export const PocketSniperApp: React.FC = () => {
                       </button>
                     );
                   })}
+                </div>
+              </div>
+
+              {/* Session Counter (Sleek Single-Line Bar below Matrix Presets) */}
+              <div className="bg-[#10141e] border border-[#1b2233] px-2.5 py-2 rounded-[4px] flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-[9px] font-black uppercase tracking-wider text-slate-500 whitespace-nowrap">
+                    Session Counter
+                  </span>
+                  <span className="text-xs font-mono font-black text-white px-1.5 py-0.5 rounded-[2px] bg-black/40 border border-white/10">
+                    {sessionCounter}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (soundEnabled) playTone('click');
+                      setSessionCounter((c) => c + 1);
+                    }}
+                    className="px-2 py-1 rounded-[3px] bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/35 text-emerald-300 text-[9px] font-mono font-bold flex items-center gap-0.5 cursor-pointer transition-colors"
+                  >
+                    <ChevronUp className="w-3 h-3" />
+                    <span>UP</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (soundEnabled) playTone('click');
+                      setSessionCounter((c) => Math.max(0, c - 1));
+                    }}
+                    className="px-2 py-1 rounded-[3px] bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/35 text-amber-300 text-[9px] font-mono font-bold flex items-center gap-0.5 cursor-pointer transition-colors"
+                  >
+                    <ChevronDown className="w-3 h-3" />
+                    <span>DOWN</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (soundEnabled) playTone('click');
+                      setSessionCounter(0);
+                    }}
+                    className="px-2 py-1 rounded-[3px] bg-white/[0.04] hover:bg-white/10 border border-white/10 text-slate-300 text-[9px] font-mono font-bold flex items-center gap-0.5 cursor-pointer transition-colors"
+                  >
+                    <RotateCcw className="w-2.5 h-2.5" />
+                    <span>RESET</span>
+                  </button>
                 </div>
               </div>
 
@@ -2079,10 +3240,34 @@ export const PocketSniperApp: React.FC = () => {
                 </div>
 
                 {/* Min Capital Req */}
-                <div className="bg-[#10141e] border border-[#1b2233] p-2.5 rounded-[4px]">
-                  <span className="text-[9px] font-black uppercase text-slate-500 block mb-1">
-                    MIN CAPITAL REQ
-                  </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (soundEnabled) playTone('click');
+                    const cap = round2(minCapRequired);
+                    isEditingBalanceRef.current = false;
+                    setBalance(cap);
+                    setCurrentBalance(cap);
+                    setSessionStartBalance(cap);
+                    setBalanceInput(cap.toFixed(2));
+                    setAppliedMinCapFlash(true);
+                    setTimeout(() => setAppliedMinCapFlash(false), 1200);
+                  }}
+                  title="Tap to auto-fill Min Capital Required into Balance"
+                  className={`bg-[#10141e] hover:bg-[#141b2a] border p-2.5 rounded-[4px] text-left transition-all cursor-pointer active:scale-[0.98] ${
+                    appliedMinCapFlash
+                      ? 'border-emerald-400/70 shadow-[0_0_10px_rgba(16,185,129,0.2)]'
+                      : 'border-[#1b2233] hover:border-emerald-500/40'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-1 gap-1">
+                    <span className="text-[9px] font-black uppercase text-slate-500">
+                      MIN CAPITAL REQ
+                    </span>
+                    <span className="text-[8px] font-mono font-bold uppercase text-emerald-400/90">
+                      {appliedMinCapFlash ? 'APPLIED' : 'TAP TO FILL'}
+                    </span>
+                  </div>
                   <span
                     className={`font-mono font-bold block ${
                       effectiveBalance >= minCapRequired
@@ -2092,7 +3277,7 @@ export const PocketSniperApp: React.FC = () => {
                   >
                     {fmtMoney(minCapRequired)}
                   </span>
-                </div>
+                </button>
 
                 {/* Trades Allowed */}
                 <div className="bg-[#10141e] border border-[#1b2233] p-2.5 rounded-[4px]">
@@ -2175,17 +3360,61 @@ export const PocketSniperApp: React.FC = () => {
 
                 {/* Payout */}
                 <div className="bg-[#10141e] border border-[#1b2233] p-2.5 rounded-[4px]">
-                  <span className="text-[9px] font-black uppercase text-slate-500 block mb-1">
-                    PAYOUT
-                  </span>
-                  <div className="flex items-center justify-between">
-                    <input
-                      type="number"
-                      value={payoutRate}
-                      onChange={(e) => setPayoutRate(Number(e.target.value))}
-                      className="w-14 bg-transparent font-mono font-bold text-white outline-none"
-                    />
-                    <span className="text-slate-500 text-xs font-bold">%</span>
+                  <div className="flex items-center justify-between mb-1 gap-1">
+                    <span className="text-[9px] font-black uppercase text-slate-500">
+                      PAYOUT
+                    </span>
+                    <div className="inline-flex items-center rounded-[2px] border border-white/10 bg-black/50 overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={switchPayoutToAuto}
+                        className={`px-1.5 py-0.5 text-[8px] font-mono font-bold uppercase cursor-pointer transition-colors ${
+                          payoutMode === 'auto'
+                            ? 'bg-cyan-500/20 text-cyan-300'
+                            : 'text-slate-500 hover:text-slate-300'
+                        }`}
+                      >
+                        AUTO
+                      </button>
+                      <button
+                        type="button"
+                        onClick={switchPayoutToManual}
+                        className={`px-1.5 py-0.5 text-[8px] font-mono font-bold uppercase cursor-pointer transition-colors ${
+                          payoutMode === 'manual'
+                            ? 'bg-amber-500/20 text-amber-300'
+                            : 'text-slate-500 hover:text-slate-300'
+                        }`}
+                      >
+                        MANUAL
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-start gap-1">
+                    {payoutMode === 'auto' ? (
+                      <button
+                        type="button"
+                        onClick={switchPayoutToManual}
+                        className="font-mono font-bold text-cyan-300 cursor-pointer hover:text-cyan-200 transition-colors"
+                        title="Auto 92% default — tap to switch to manual"
+                      >
+                        {payoutRate}%
+                      </button>
+                    ) : (
+                      <div className="inline-flex items-center gap-1 bg-black/40 border border-amber-500/40 rounded-[2px] px-1.5 py-0.5">
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={payoutInput}
+                          onFocus={() => {
+                            isEditingPayoutRef.current = true;
+                          }}
+                          onChange={(e) => handleManualPayoutInputChange(e.target.value)}
+                          onBlur={handleManualPayoutBlur}
+                          className="w-11 bg-transparent font-mono font-bold text-amber-300 outline-none"
+                        />
+                        <span className="text-slate-400 text-xs font-bold">%</span>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -2264,7 +3493,7 @@ export const PocketSniperApp: React.FC = () => {
                         : 'text-rose-400'
                     }`}
                   >
-                    {fmtMoney(effectiveBalance)}
+                    {maskMoney(effectiveBalance)}
                   </span>
                 </div>
 
@@ -2274,7 +3503,7 @@ export const PocketSniperApp: React.FC = () => {
                     INITIAL DEPOSIT
                   </span>
                   <span className="font-mono font-bold text-white block text-sm">
-                    {fmtMoney(sessionStartBalance)}
+                    {maskMoney(sessionStartBalance)}
                   </span>
                 </div>
 
@@ -2312,8 +3541,6 @@ export const PocketSniperApp: React.FC = () => {
                 dailyGoalFormat={dailyGoalFormat}
                 setDailyGoalFormat={setDailyGoalFormat}
                 dailyGoals={tmPlanMetrics.dailyGoals}
-                sessionCounter={sessionCounter}
-                setSessionCounter={setSessionCounter}
                 sessionEndAlert={sessionEndAlert}
                 setSessionEndAlert={setSessionEndAlert}
                 lowTradeAlert={lowTradeAlert}
@@ -2329,6 +3556,258 @@ export const PocketSniperApp: React.FC = () => {
                 }}
               />
 
+              {/* PocketSniper v2.0 Preferences & Orb Glow FX Controls */}
+              <div className="bg-[#10141e] border border-[#1b2233] rounded-[4px] p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-white/[0.06]">
+                  <div>
+                    <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 block">
+                      PREFERENCES &amp; VISUAL FX
+                    </span>
+                    <div className="inline-flex items-center gap-1 mt-1 rounded-[3px] bg-black/50 border border-white/10 p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (soundEnabled) playTone('click');
+                          setPrefsSubTab('sparkles');
+                          setCelebrationStyle('sparkles');
+                          setFireworksThemeVariant('sparkles');
+                        }}
+                        className={`px-2 py-1 rounded-[2px] text-[10px] font-bold transition-colors cursor-pointer ${
+                          prefsSubTab === 'sparkles'
+                            ? 'bg-amber-500/20 text-amber-300 border border-amber-400/40'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        ✨ Sparkles
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (soundEnabled) playTone('click');
+                          setPrefsSubTab('retro_future');
+                          setCelebrationStyle('retro_future');
+                          setFireworksThemeVariant('retro_future');
+                        }}
+                        className={`px-2 py-1 rounded-[2px] text-[10px] font-bold transition-colors cursor-pointer ${
+                          prefsSubTab === 'retro_future'
+                            ? 'bg-fuchsia-500/25 text-cyan-300 border border-fuchsia-400/50'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        ⚡ Retro Future
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={shareCurrentSettings}
+                    className={`px-2.5 py-1.5 rounded-[3px] border text-[10px] font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                      settingsCopied
+                        ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-300'
+                        : 'bg-black/40 hover:bg-white/[0.06] border-white/10 text-slate-200'
+                    }`}
+                  >
+                    {settingsCopied ? (
+                      <Check className="w-3 h-3 text-emerald-400" />
+                    ) : (
+                      <Share2 className="w-3 h-3 text-cyan-400" />
+                    )}
+                    <span>{settingsCopied ? 'Copied!' : 'Share Settings'}</span>
+                  </button>
+                </div>
+
+                {prefsSubTab === 'sparkles' ? (
+                  /* ✨ SPARKLES: Core System Preference Switches */
+                  <div className="grid grid-cols-1 divide-y divide-white/[0.04]">
+                    {[
+                      {
+                        label: 'SOUNDS',
+                        sub: 'Chime & win/loss FX alerts',
+                        on: soundEnabled,
+                        toggle: () => setSoundEnabled((s) => !s),
+                      },
+                      {
+                        label: 'HIDE ID NUMBER',
+                        sub: 'Mask account balances for screen sharing',
+                        on: hideIdNumber,
+                        toggle: () => setHideIdNumber((v) => !v),
+                      },
+                      {
+                        label: 'MINI LOG',
+                        sub: 'Show live trade feed under Trade actions',
+                        on: miniLogEnabled,
+                        toggle: () => setMiniLogEnabled((v) => !v),
+                      },
+                      {
+                        label: 'DYNAMIC STAKING',
+                        sub: 'Scale stakes dynamically with live balance',
+                        on: dynamicStaking,
+                        toggle: () => setDynamicStaking((v) => !v),
+                      },
+                      {
+                        label: 'AUTO CONTINUE',
+                        sub: 'Auto-start next session on target hit',
+                        on: autoContinue,
+                        toggle: () => setAutoContinue((v) => !v),
+                      },
+                      {
+                        label: 'COMPACT MODE',
+                        sub: 'Slim Trade HUD without expanded chart',
+                        on: compactMode,
+                        toggle: () => setCompactMode((v) => !v),
+                      },
+                      {
+                        label: 'TEST MODE',
+                        sub: 'Dry-run simulation (skip broker & logs)',
+                        on: testMode,
+                        toggle: () => setTestMode((v) => !v),
+                      },
+                    ].map((item) => (
+                      <button
+                        key={item.label}
+                        type="button"
+                        onClick={() => {
+                          if (soundEnabled) playTone('click');
+                          item.toggle();
+                        }}
+                        className="w-full py-2 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-white/[0.02] px-1 rounded-[2px]"
+                      >
+                        <div className="min-w-0">
+                          <span className="text-[10px] font-black uppercase tracking-wider text-slate-200 flex items-center gap-1.5">
+                            {item.label}
+                            {item.label === 'HIDE ID NUMBER' &&
+                              (item.on ? (
+                                <EyeOff className="w-3 h-3 text-emerald-400" />
+                              ) : (
+                                <Eye className="w-3 h-3 text-slate-500" />
+                              ))}
+                          </span>
+                          <span className="text-[9px] text-slate-500 block truncate">
+                            {item.sub}
+                          </span>
+                        </div>
+                        <span
+                          className={`w-9 h-5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
+                            item.on
+                              ? 'bg-emerald-500 justify-end shadow-[0_0_8px_rgba(16,185,129,0.4)]'
+                              : 'bg-slate-700 justify-start'
+                          }`}
+                        >
+                          <span className="w-4 h-4 rounded-full bg-white block" />
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  /* ⚡ RETRO FUTURE: Multicolor Firefly & Juggling Orbs Controls */
+                  <div className="space-y-2">
+                    {/* Live Orb Preview + Master 1-Click All Orbs Power Button */}
+                    <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-[3px] bg-gradient-to-r from-fuchsia-950/35 via-slate-900/80 to-cyan-950/35 border border-fuchsia-500/30">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
+                          <span className="w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee]" />
+                          <span className="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]" />
+                          <span className="w-2 h-2 rounded-full bg-pink-400 shadow-[0_0_8px_#f472b6]" />
+                        </div>
+                        <div className="min-w-0">
+                          <span className="text-[10px] font-black uppercase tracking-wider text-cyan-200 block truncate">
+                            ALL FLOATING ORBS
+                          </span>
+                          <span className="text-[9px] text-slate-400 block truncate">
+                            One-click master switch for all glowing balls
+                          </span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (soundEnabled) playTone('click');
+                          const allCurrentlyOn =
+                            activeStepOrbEnabled && stepOrbsEnabled && appOrbsEnabled;
+                          const nextState = !allCurrentlyOn;
+                          setActiveStepOrbEnabled(nextState);
+                          setStepOrbsEnabled(nextState);
+                          setAppOrbsEnabled(nextState);
+                        }}
+                        className={`px-2.5 py-1 rounded-[3px] text-[10px] font-black uppercase tracking-wider border transition-all cursor-pointer shrink-0 ${
+                          activeStepOrbEnabled && stepOrbsEnabled && appOrbsEnabled
+                            ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300 shadow-[0_0_10px_rgba(16,185,129,0.35)]'
+                            : activeStepOrbEnabled || stepOrbsEnabled || appOrbsEnabled
+                            ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                            : 'bg-slate-800 border-white/15 text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {activeStepOrbEnabled && stepOrbsEnabled && appOrbsEnabled
+                          ? 'ALL ON'
+                          : activeStepOrbEnabled || stepOrbsEnabled || appOrbsEnabled
+                          ? 'CUSTOM'
+                          : 'ALL OFF'}
+                      </button>
+                    </div>
+
+                    {/* Individual Orb Controls */}
+                    <div className="grid grid-cols-1 divide-y divide-white/[0.04]">
+                      {[
+                        {
+                          label: 'STACKS JUGGLING ORBS',
+                          sub: '3 multicolor glowing balls juggling across step boxes (1–14)',
+                          on: stepOrbsEnabled,
+                          toggle: () => setStepOrbsEnabled((v) => !v),
+                        },
+                        {
+                          label: 'APP ROAMING ORBS',
+                          sub: '4 multicolor fireflies floating across the entire app',
+                          on: appOrbsEnabled,
+                          toggle: () => setAppOrbsEnabled((v) => !v),
+                        },
+                        {
+                          label: 'ACTIVE STEP FIREFLY',
+                          sub: 'Glowing jugnu orbiting the current active step border',
+                          on: activeStepOrbEnabled,
+                          toggle: () => setActiveStepOrbEnabled((v) => !v),
+                        },
+                        {
+                          label: 'AUTO COLOR SHIFT',
+                          sub: 'Smooth rainbow neon color transitions on floating orbs',
+                          on: orbColorShiftEnabled,
+                          toggle: () => setOrbColorShiftEnabled((v) => !v),
+                        },
+                      ].map((item) => (
+                        <button
+                          key={item.label}
+                          type="button"
+                          onClick={() => {
+                            if (soundEnabled) playTone('click');
+                            item.toggle();
+                          }}
+                          className="w-full py-2 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-white/[0.02] px-1 rounded-[2px]"
+                        >
+                          <div className="min-w-0">
+                            <span className="text-[10px] font-black uppercase tracking-wider text-slate-200 block">
+                              {item.label}
+                            </span>
+                            <span className="text-[9px] text-slate-500 block truncate">
+                              {item.sub}
+                            </span>
+                          </div>
+                          <span
+                            className={`w-9 h-5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
+                              item.on
+                                ? 'bg-fuchsia-500 justify-end shadow-[0_0_8px_rgba(217,70,239,0.45)]'
+                                : 'bg-slate-700 justify-start'
+                            }`}
+                          >
+                            <span className="w-4 h-4 rounded-full bg-white block" />
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
               {/* Start New Session Button (Square rounded-[4px]) */}
               <button
                 onClick={startNewSession}
@@ -2337,21 +3816,57 @@ export const PocketSniperApp: React.FC = () => {
                 Start new session
               </button>
 
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  onClick={resetToFactoryDefaults}
-                  className="py-2.5 rounded-[4px] border border-rose-500/30 hover:border-rose-400/60 bg-[#1e1014] hover:bg-[#28141a] text-xs font-bold text-rose-300 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5 text-rose-400" />
-                  <span>Factory Reset</span>
-                </button>
-                <button
-                  onClick={() => setActiveTab('session_log')}
-                  className="py-2.5 rounded-[4px] border border-white/5 bg-[#0e121a] hover:bg-[#131822] text-xs font-bold text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
-                >
-                  Session Log
-                </button>
-              </div>
+              {confirmFactoryReset ? (
+                <div className="bg-[#1e1014] border border-rose-500/40 rounded-[4px] p-2.5 space-y-2">
+                  <div className="text-[11px] font-bold text-rose-200 text-center">
+                    Reset all settings, goals &amp; active session to factory defaults?
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={resetToFactoryDefaults}
+                      className="py-2 rounded-[4px] bg-rose-600 hover:bg-rose-500 text-white text-xs font-black uppercase tracking-wider cursor-pointer transition-colors"
+                    >
+                      Yes, Reset All
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (soundEnabled) playTone('click');
+                        setConfirmFactoryReset(false);
+                      }}
+                      className="py-2 rounded-[4px] border border-white/10 bg-[#0e121a] hover:bg-[#161c28] text-xs font-bold text-slate-300 cursor-pointer transition-colors"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (soundEnabled) playTone('click');
+                      setConfirmFactoryReset(true);
+                    }}
+                    className={`py-2.5 rounded-[4px] border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                      factoryResetDone
+                        ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
+                        : 'border-rose-500/30 hover:border-rose-400/60 bg-[#1e1014] hover:bg-[#28141a] text-rose-300'
+                    }`}
+                  >
+                    <RotateCcw className={`w-3.5 h-3.5 ${factoryResetDone ? 'text-emerald-400' : 'text-rose-400'}`} />
+                    <span>{factoryResetDone ? 'Reset Done!' : 'Factory Reset'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('session_log')}
+                    className="py-2.5 rounded-[4px] border border-white/5 bg-[#0e121a] hover:bg-[#131822] text-xs font-bold text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
+                  >
+                    Session Log
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
@@ -2716,10 +4231,17 @@ export const PocketSniperApp: React.FC = () => {
                 </div>
 
                 {/* Presets */}
-                <div className="flex items-center justify-between pt-1 border-t border-[#1b2233]/60">
-                  <span className="text-[9px] font-bold text-slate-500 uppercase">Presets:</span>
-                  <div className="flex gap-1 flex-wrap justify-end">
-                    {(['10/2', '10/3', '12/2', '14/2', '20/4'] as const).map((p) => {
+                <div className="flex items-center gap-2 pt-1 border-t border-[#1b2233]/60">
+                  <span className="text-[9px] font-bold text-slate-500 uppercase shrink-0">Presets:</span>
+                  <div
+                    className="flex items-center gap-1 flex-1 min-w-0 overflow-x-auto touch-pan-x hide-scrollbar whitespace-nowrap"
+                    onWheel={(e) => {
+                      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                        e.currentTarget.scrollLeft += e.deltaY;
+                      }
+                    }}
+                  >
+                    {ALADDIN_MATRIX_PRESETS.map((p) => {
                       const [t, w] = p.split('/').map(Number);
                       const isSelected = tradesAllowed === t && winsNeeded === w;
                       return (
@@ -2731,7 +4253,7 @@ export const PocketSniperApp: React.FC = () => {
                             setTradesAllowed(t);
                             setWinsNeeded(w);
                           }}
-                          className={`px-2 py-0.5 rounded-[2px] text-[10px] font-mono font-bold transition-all border ${
+                          className={`shrink-0 px-2 py-0.5 rounded-[2px] text-[10px] font-mono font-bold transition-all border cursor-pointer ${
                             isSelected
                               ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400'
                               : 'bg-[#121622] border-white/5 text-slate-400 hover:text-white'

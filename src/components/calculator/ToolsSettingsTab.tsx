@@ -505,7 +505,7 @@ export const ToolsSettingsTab: React.FC<ToolsSettingsTabProps> = ({
   };
 
   const handleResetDefaults = () => {
-    setCurrentTheme('dark');
+    setCurrentTheme('sniper');
     setSoundEnabled(true);
     setSoundVolume(0.85);
     setVoiceLanguage('English');
@@ -513,7 +513,7 @@ export const ToolsSettingsTab: React.FC<ToolsSettingsTabProps> = ({
     setToneStyle('sniper');
     setPocketOptionWebhook('https://api.aladdinai.trade/v1/webhook/trade');
     setApiKeyInput('pk_live_aladdin_sniper_92');
-    localStorage.setItem('aladdin_app_theme', 'dark');
+    localStorage.setItem('aladdin_app_theme', 'sniper');
     localStorage.setItem('aladdin_sound_enabled', 'true');
     localStorage.setItem('aladdin_sound_vol', '0.85');
     localStorage.setItem('aladdin_voice_lang', 'English');

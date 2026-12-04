@@ -1,19 +1,11 @@
 import React from 'react';
 import {
   DailyCompoundingInputs,
-  CurrencyCode,
   CURRENCIES,
   ActiveDaysPreset,
   ActiveDaysMap,
 } from '../../types/calculator';
-import {
-  DollarSign,
-  TrendingUp,
-  Calendar,
-  Clock,
-  ShieldCheck,
-  Sliders,
-} from 'lucide-react';
+import { Sliders } from 'lucide-react';
 
 interface DailyCompoundingTabProps {
   inputs: DailyCompoundingInputs;
@@ -55,43 +47,42 @@ export const DailyCompoundingTab: React.FC<DailyCompoundingTabProps> = ({
   const activeDaysCount = Object.values(inputs.activeDays).filter(Boolean).length;
 
   return (
-    <div className="space-y-2.5 font-sans select-none">
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-        {/* 1. Capital & Yield */}
-        <div className="bg-[#0b101a] border border-white/5 rounded-xl p-3.5 space-y-3">
-          <div className="flex items-center justify-between pb-1.5 border-b border-white/5">
-            <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-              <DollarSign className="w-3.5 h-3.5 text-cyan-400" /> Capital & Target Yield
-            </span>
-            <span className="text-[10px] font-mono text-cyan-400 font-bold">
-              {curr.code} ({curr.symbol})
-            </span>
-          </div>
+    <div className="space-y-3 font-sans select-none">
+      {/* 1. Capital & Target Return */}
+      <div className="bg-[#10141e] border border-[#1b2233] rounded-[4px] p-3 space-y-3">
+        <div className="flex items-center justify-between pb-1.5 border-b border-[#1b2233]">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-200">
+            Capital &amp; Target Return
+          </span>
+          <span className="text-[10px] font-mono text-slate-400">
+            {curr.code} ({curr.symbol})
+          </span>
+        </div>
 
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {/* Starting Capital */}
           <div>
-            <span className="text-[10px] text-slate-400 block mb-1">Starting Capital:</span>
-            <div className="flex items-center gap-1.5 bg-black/40 border border-white/10 rounded-lg px-2.5 py-1.5">
-              <span className="font-mono text-slate-400 font-bold">{curr.symbol}</span>
+            <span className="text-[10px] text-slate-400 block mb-1">Starting Capital</span>
+            <div className="flex items-center gap-1.5 bg-[#0a0d14] border border-[#1b2233] focus-within:border-emerald-500/60 rounded-[3px] px-2.5 py-1.5 transition-colors">
+              <span className="font-mono text-slate-400 text-xs font-semibold">{curr.symbol}</span>
               <input
                 type="number"
                 min={1}
                 value={inputs.startingCapital}
                 onChange={(e) => handleStartingCapChange(Number(e.target.value))}
-                className="w-full bg-transparent text-base font-black font-mono text-white outline-none"
+                className="w-full bg-transparent text-sm font-bold font-mono text-slate-100 outline-none tabular-nums"
               />
             </div>
-            {/* Presets */}
             <div className="flex flex-wrap gap-1 mt-1.5">
               {[50, 100, 250, 500, 1000].map((amt) => (
                 <button
                   key={amt}
                   type="button"
                   onClick={() => handleStartingCapChange(amt)}
-                  className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono transition-all cursor-pointer ${
+                  className={`px-2 py-0.5 rounded-[2px] text-[10px] font-mono border transition-colors cursor-pointer ${
                     inputs.startingCapital === amt
-                      ? 'bg-cyan-500 text-black font-black'
-                      : 'bg-white/5 text-slate-400 hover:text-white'
+                      ? 'bg-emerald-500 text-slate-950 border-emerald-400 font-bold'
+                      : 'bg-[#0a0d14] border-[#1b2233] text-slate-400 hover:text-slate-200'
                   }`}
                 >
                   {curr.symbol}{amt}
@@ -100,10 +91,10 @@ export const DailyCompoundingTab: React.FC<DailyCompoundingTabProps> = ({
             </div>
           </div>
 
-          {/* Daily Return Rate */}
+          {/* Daily Return Target */}
           <div>
-            <span className="text-[10px] text-slate-400 block mb-1">Daily Return Target (%):</span>
-            <div className="flex items-center gap-1.5 bg-black/40 border border-white/10 rounded-lg px-2.5 py-1.5">
+            <span className="text-[10px] text-slate-400 block mb-1">Daily Return (%)</span>
+            <div className="flex items-center gap-1.5 bg-[#0a0d14] border border-[#1b2233] focus-within:border-emerald-500/60 rounded-[3px] px-2.5 py-1.5 transition-colors">
               <input
                 type="number"
                 step={0.1}
@@ -111,9 +102,9 @@ export const DailyCompoundingTab: React.FC<DailyCompoundingTabProps> = ({
                 max={100}
                 value={inputs.dailyReturnRate}
                 onChange={(e) => handleReturnRateChange(Number(e.target.value))}
-                className="w-full bg-transparent text-base font-black font-mono text-emerald-300 outline-none"
+                className="w-full bg-transparent text-sm font-bold font-mono text-emerald-400 outline-none tabular-nums"
               />
-              <span className="font-mono text-emerald-400 font-bold">%</span>
+              <span className="font-mono text-slate-400 text-xs font-semibold">%</span>
             </div>
             <div className="flex flex-wrap gap-1 mt-1.5">
               {[2, 3, 5, 8, 10].map((r) => (
@@ -121,10 +112,10 @@ export const DailyCompoundingTab: React.FC<DailyCompoundingTabProps> = ({
                   key={r}
                   type="button"
                   onClick={() => handleReturnRateChange(r)}
-                  className={`px-2 py-0.5 rounded text-[9.5px] font-mono transition-all cursor-pointer ${
+                  className={`px-2 py-0.5 rounded-[2px] text-[10px] font-mono border transition-colors cursor-pointer ${
                     inputs.dailyReturnRate === r
-                      ? 'bg-emerald-500 text-black font-black'
-                      : 'bg-white/5 text-slate-400 hover:text-white'
+                      ? 'bg-emerald-500 text-slate-950 border-emerald-400 font-bold'
+                      : 'bg-[#0a0d14] border-[#1b2233] text-slate-400 hover:text-slate-200'
                   }`}
                 >
                   {r}%
@@ -133,31 +124,33 @@ export const DailyCompoundingTab: React.FC<DailyCompoundingTabProps> = ({
             </div>
           </div>
         </div>
+      </div>
 
-        {/* 2. Timeline & Market Horizon */}
-        <div className="bg-[#0b101a] border border-white/5 rounded-xl p-3.5 space-y-3">
-          <div className="flex items-center justify-between pb-1.5 border-b border-white/5">
-            <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5 text-amber-400" /> Horizon & Schedule
+      {/* 2. Horizon & Schedule + Reinvest Split */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {/* Horizon & Active Market Days */}
+        <div className="bg-[#10141e] border border-[#1b2233] rounded-[4px] p-3 space-y-2.5">
+          <div className="flex items-center justify-between pb-1.5 border-b border-[#1b2233]">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-200">
+              Schedule Horizon
             </span>
-            <span className="text-[10px] font-mono text-amber-400 font-bold">
-              {activeDaysCount}d / Week
+            <span className="text-[10px] font-mono text-slate-400">
+              {activeDaysCount}d / wk
             </span>
           </div>
 
-          {/* Trading Days Horizon */}
           <div>
-            <span className="text-[10px] text-slate-400 block mb-1">Trading Days Horizon:</span>
-            <div className="flex items-center gap-1.5 bg-black/40 border border-white/10 rounded-lg px-2.5 py-1.5">
+            <span className="text-[10px] text-slate-400 block mb-1">Trading Days</span>
+            <div className="flex items-center gap-1.5 bg-[#0a0d14] border border-[#1b2233] focus-within:border-emerald-500/60 rounded-[3px] px-2.5 py-1.5 transition-colors">
               <input
                 type="number"
                 min={1}
                 max={1500}
                 value={inputs.daysCount}
                 onChange={(e) => handleDaysChange(Number(e.target.value))}
-                className="w-full bg-transparent text-base font-black font-mono text-amber-300 outline-none"
+                className="w-full bg-transparent text-sm font-bold font-mono text-slate-100 outline-none tabular-nums"
               />
-              <span className="font-mono text-slate-400 text-xs">Days</span>
+              <span className="font-mono text-slate-500 text-[11px]">Days</span>
             </div>
             <div className="flex flex-wrap gap-1 mt-1.5">
               {[30, 60, 90, 180].map((d) => (
@@ -165,10 +158,10 @@ export const DailyCompoundingTab: React.FC<DailyCompoundingTabProps> = ({
                   key={d}
                   type="button"
                   onClick={() => handleDaysChange(d)}
-                  className={`px-2 py-0.5 rounded text-[9.5px] font-mono transition-all cursor-pointer ${
+                  className={`px-2 py-0.5 rounded-[2px] text-[10px] font-mono border transition-colors cursor-pointer ${
                     inputs.daysCount === d
-                      ? 'bg-amber-500 text-black font-black'
-                      : 'bg-white/5 text-slate-400 hover:text-white'
+                      ? 'bg-emerald-500 text-slate-950 border-emerald-400 font-bold'
+                      : 'bg-[#0a0d14] border-[#1b2233] text-slate-400 hover:text-slate-200'
                   }`}
                 >
                   {d}d
@@ -177,52 +170,50 @@ export const DailyCompoundingTab: React.FC<DailyCompoundingTabProps> = ({
             </div>
           </div>
 
-          {/* Market Active Sessions */}
           <div>
-            <span className="text-[10px] text-slate-400 block mb-1">Market Trading Days:</span>
+            <span className="text-[10px] text-slate-400 block mb-1">Active Weekdays</span>
             <div className="grid grid-cols-2 gap-1.5">
               <button
                 type="button"
                 onClick={() => handleActiveDaysPreset('weekdays')}
-                className={`py-1.5 px-2 rounded-lg text-[10px] font-mono font-bold border transition-all cursor-pointer ${
+                className={`py-1.5 px-2 rounded-[3px] text-[10px] font-mono font-semibold border transition-colors cursor-pointer ${
                   inputs.activeDaysPreset === 'weekdays'
-                    ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
-                    : 'bg-black/30 border-white/5 text-slate-400 hover:text-white'
+                    ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300'
+                    : 'bg-[#0a0d14] border-[#1b2233] text-slate-400 hover:text-slate-200'
                 }`}
               >
-                Mon–Fri (5d Forex)
+                Mon–Fri (5d)
               </button>
               <button
                 type="button"
                 onClick={() => handleActiveDaysPreset('all')}
-                className={`py-1.5 px-2 rounded-lg text-[10px] font-mono font-bold border transition-all cursor-pointer ${
+                className={`py-1.5 px-2 rounded-[3px] text-[10px] font-mono font-semibold border transition-colors cursor-pointer ${
                   inputs.activeDaysPreset === 'all'
-                    ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
-                    : 'bg-black/30 border-white/5 text-slate-400 hover:text-white'
+                    ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300'
+                    : 'bg-[#0a0d14] border-[#1b2233] text-slate-400 hover:text-slate-200'
                 }`}
               >
-                Mon–Sun (7d OTC)
+                Mon–Sun (7d)
               </button>
             </div>
           </div>
         </div>
 
-        {/* 3. Reinvestment vs Vault Split */}
-        <div className="bg-[#0b101a] border border-white/5 rounded-xl p-3.5 space-y-3 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between pb-1.5 border-b border-white/5">
-              <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5 text-purple-400" /> Reinvest vs Safe Vault
+        {/* Reinvestment vs Vault Split */}
+        <div className="bg-[#10141e] border border-[#1b2233] rounded-[4px] p-3 flex flex-col justify-between space-y-2.5">
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between pb-1.5 border-b border-[#1b2233]">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-200">
+                Reinvest / Vault
               </span>
-              <div className="text-[10px] font-mono font-bold">
+              <div className="text-[10px] font-mono font-semibold tabular-nums">
                 <span className="text-emerald-400">{inputs.reinvestmentPercent}%</span>
                 <span className="text-slate-500"> / </span>
-                <span className="text-purple-400">{100 - inputs.reinvestmentPercent}%</span>
+                <span className="text-amber-400">{100 - inputs.reinvestmentPercent}%</span>
               </div>
             </div>
 
-            {/* Range slider */}
-            <div className="space-y-1.5 pt-2">
+            <div className="space-y-1">
               <input
                 type="range"
                 min={0}
@@ -230,17 +221,16 @@ export const DailyCompoundingTab: React.FC<DailyCompoundingTabProps> = ({
                 step={5}
                 value={inputs.reinvestmentPercent}
                 onChange={(e) => onChange({ ...inputs, reinvestmentPercent: Number(e.target.value) })}
-                className="w-full accent-emerald-400 h-1.5 bg-slate-800 rounded-lg cursor-pointer"
+                className="w-full accent-emerald-400 h-1.5 bg-[#0a0d14] rounded-[2px] cursor-pointer"
               />
-              <div className="flex justify-between text-[9px] font-mono text-slate-400">
-                <span>0% (All to Vault)</span>
-                <span>50/50 Balanced</span>
-                <span>100% (Full Growth)</span>
+              <div className="flex justify-between text-[9px] font-mono text-slate-500">
+                <span>0% Vault</span>
+                <span>50/50</span>
+                <span>100% Compound</span>
               </div>
             </div>
 
-            {/* Quick split buttons */}
-            <div className="grid grid-cols-4 gap-1 mt-2.5">
+            <div className="grid grid-cols-4 gap-1">
               {[
                 { label: '100%', val: 100 },
                 { label: '80/20', val: 80 },
@@ -251,10 +241,10 @@ export const DailyCompoundingTab: React.FC<DailyCompoundingTabProps> = ({
                   key={p.val}
                   type="button"
                   onClick={() => onChange({ ...inputs, reinvestmentPercent: p.val })}
-                  className={`py-1 rounded text-[9.5px] font-mono font-bold border transition-all cursor-pointer ${
+                  className={`py-1 rounded-[2px] text-[10px] font-mono font-semibold border transition-colors cursor-pointer ${
                     inputs.reinvestmentPercent === p.val
-                      ? 'bg-purple-500 text-white border-purple-400 font-black'
-                      : 'bg-black/30 border-white/5 text-slate-400 hover:text-white'
+                      ? 'bg-emerald-500 text-slate-950 border-emerald-400 font-bold'
+                      : 'bg-[#0a0d14] border-[#1b2233] text-slate-400 hover:text-slate-200'
                   }`}
                 >
                   {p.label}
@@ -263,13 +253,12 @@ export const DailyCompoundingTab: React.FC<DailyCompoundingTabProps> = ({
             </div>
           </div>
 
-          {/* Quick Risk Modal link */}
-          <div className="pt-2 border-t border-white/5 flex items-center justify-between text-[10px]">
-            <span className="text-slate-400 font-mono">Win rate loss drag:</span>
+          <div className="pt-2 border-t border-[#1b2233] flex items-center justify-between text-[10px]">
+            <span className="text-slate-400">Loss drag modeling</span>
             <button
               type="button"
               onClick={onOpenRiskModal}
-              className="text-purple-400 hover:text-purple-300 font-bold transition-colors cursor-pointer flex items-center gap-1 font-mono"
+              className="text-emerald-400 hover:text-emerald-300 font-semibold transition-colors cursor-pointer flex items-center gap-1 font-mono"
             >
               <Sliders className="w-3 h-3" />
               <span>Risk Model</span>

@@ -18,7 +18,13 @@ import {
 
 export { playFirecrackerAudio, speakVoiceNotification };
 
-export type CelebrationThemeVariant = 'golden_royal' | 'rockets' | 'dolls' | 'arcade';
+export type CelebrationThemeVariant =
+  | 'sparkles'
+  | 'retro_future'
+  | 'golden_royal'
+  | 'rockets'
+  | 'dolls'
+  | 'arcade';
 
 export interface FireworksCelebrationProps {
   isOpen: boolean;
@@ -86,6 +92,40 @@ export const THEME_VARIANTS_CONFIG: Record<
     profitGlow: string;
   }
 > = {
+  sparkles: {
+    id: 'sparkles',
+    label: 'Sparkles',
+    icon: '✨',
+    bgGradient: 'linear-gradient(180deg, #0b1612 0%, #070e0c 55%, #030706 100%)',
+    cardBorder: '1px solid rgba(52, 211, 153, 0.45)',
+    cardGlow: '0 0 40px rgba(16, 185, 129, 0.28)',
+    badgeText: 'PRECISION TARGET SECURED',
+    badgeStyle: 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300',
+    title: 'TARGET ACHIEVED',
+    titleGradient: 'from-emerald-200 via-teal-200 to-amber-200',
+    tagline: 'Clean precision execution achieved with capital discipline.',
+    soundTone: 'sniper',
+    buttonLabel: 'Launch Sparkles FX',
+    buttonGradient: 'from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-black',
+    profitGlow: 'text-emerald-400 drop-shadow-[0_0_15px_rgba(16,185,129,0.5)]',
+  },
+  retro_future: {
+    id: 'retro_future',
+    label: 'Retro Future',
+    icon: '⚡',
+    bgGradient: 'linear-gradient(180deg, #160926 0%, #0b0618 55%, #05020b 100%)',
+    cardBorder: '1px solid rgba(236, 72, 153, 0.5)',
+    cardGlow: '0 0 42px rgba(34, 211, 238, 0.3)',
+    badgeText: 'SYNTHWAVE GOAL LOCKED',
+    badgeStyle: 'bg-fuchsia-500/15 border-cyan-400/45 text-cyan-300',
+    title: 'VICTORY LOCKED',
+    titleGradient: 'from-cyan-300 via-fuchsia-300 to-amber-200',
+    tagline: 'Neon precision unlocked — session & goal targets secured.',
+    soundTone: 'cyberpunk',
+    buttonLabel: 'Launch Retro FX',
+    buttonGradient: 'from-fuchsia-500 to-cyan-500 hover:from-fuchsia-400 hover:to-cyan-400 text-white',
+    profitGlow: 'text-cyan-300 drop-shadow-[0_0_16px_rgba(34,211,238,0.55)]',
+  },
   golden_royal: {
     id: 'golden_royal',
     label: 'Royal Gold',
@@ -156,7 +196,7 @@ export const THEME_VARIANTS_CONFIG: Record<
   },
 };
 
-const VARIANT_CYCLE: CelebrationThemeVariant[] = ['golden_royal', 'rockets', 'dolls', 'arcade'];
+const VARIANT_CYCLE: CelebrationThemeVariant[] = ['sparkles', 'retro_future', 'golden_royal', 'rockets', 'dolls', 'arcade'];
 
 export const FireworksCelebrationOverlay: React.FC<FireworksCelebrationProps> = ({
   isOpen,
@@ -261,6 +301,16 @@ export const FireworksCelebrationOverlay: React.FC<FireworksCelebrationProps> = 
         ['#ec4899', '#f43f5e', '#fb7185', '#fef08a', '#ffffff'],
         ['#10b981', '#34d399', '#6ee7b7', '#fef08a'],
         ['#fbbf24', '#f59e0b', '#fb7185', '#a78bfa'],
+      ],
+      sparkles: [
+        ['#fde047', '#f59e0b', '#34d399', '#ffffff'],
+        ['#fbbf24', '#fef08a', '#38bdf8', '#ffffff'],
+        ['#10b981', '#6ee7b7', '#fde047', '#ffffff'],
+      ],
+      retro_future: [
+        ['#e879f9', '#22d3ee', '#f43f5e', '#ffffff'],
+        ['#06b6d4', '#a855f7', '#fbbf24', '#ffffff'],
+        ['#f472b6', '#38bdf8', '#c084fc', '#ffffff'],
       ],
       arcade: [
         ['#06b6d4', '#22d3ee', '#ec4899', '#facc15', '#ffffff'],
