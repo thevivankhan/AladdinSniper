@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Aladdin Genie -> Pocket Option Floating Bot Overlay (Lemur & Quetta Edition)
 // @namespace    https://www.AladdinAI.trade
-// @version      1.0.0.027
-// @description  AladdinGenie Version 1.0.0.027 (www.AladdinAI.trade): Obsidian Flat Fintech Overlay + Circular Genie Launcher + Squarish Micro-Corner UI + Retro Orbs + Any-Edge Tucking
+// @version      1.0.0.029
+// @description  AladdinGenie Version 1.0.0.029 (www.AladdinAI.trade): Obsidian Flat Fintech Overlay + Instant 0ms Genie Launcher + Featherweight Recorder + Precision Pen
 // @match        https://*.p.finance/*
 // @match        https://m.p.finance/*
 // @match        https://*.pocketoption.com/*
@@ -24,9 +24,9 @@
   if (window.__ALADDIN_GENIE_INJECTED__) return;
   window.__ALADDIN_GENIE_INJECTED__ = true;
 
-  const ALADDIN_VERSION = '1.0.0.027';
+  const ALADDIN_VERSION = '1.0.0.029';
   let isRecActiveFlag = false;
-  console.log(`[AladdinGenie] Version ${ALADDIN_VERSION} Initializing (AladdinAI Toolbox + Real-Time 60fps VSync-Locked Screen Capture)`);
+  console.log(`[AladdinGenie] Version ${ALADDIN_VERSION} Initializing (AladdinAI Toolbox + Featherweight Pro Screen Recorder + Precision Pen)`);
 
   // =========================================================================
   // 1. REAL-TIME STATE & PERSISTENCE (ZERO DUMMY / ZERO Math.sin SIMULATION)
@@ -876,7 +876,24 @@
   let pairRegimeCache = { key: '', data: null };
   let lastFiredClosedBarKey = '';
 
-  let savedLayout = { left: null, top: null, bubbleLeft: null, bubbleTop: null, width: 320, height: 492, activeTab: 'sniper', recQuality: '1080p', recAudioMode: 'both', recScope: 'screen', recScopeMigratedV8: true };
+  let savedLayout = {
+    left: null,
+    top: null,
+    bubbleLeft: null,
+    bubbleTop: null,
+    width: 320,
+    height: 492,
+    activeTab: 'sniper',
+    recQuality: '1080p',
+    recAudioMode: 'both',
+    recScope: 'screen',
+    recScopeMigratedV8: true,
+    recAutoMinPill: true,
+    recAutoMinPen: true,
+    recCircleDefaultsV1: true,
+    penSizeId: 'M',
+    penCustomWidth: null
+  };
 
   function getPriceDecimals(price) {
     if (!isPriceCalibrated || price === null || !isFinite(price)) return 1;
@@ -1063,6 +1080,8 @@
           let actTab = st.layout.activeTab || 'sniper';
           if (actTab === 'compounding') actTab = 'manager';
           if (actTab === 'challenges') actTab = 'paradox';
+          const hasCircleMig = Boolean(st.layout.recCircleDefaultsV1);
+          const rawPenCustom = Number(st.layout.penCustomWidth);
           savedLayout = {
             left: typeof st.layout.left === 'number' ? st.layout.left : null,
             top: typeof st.layout.top === 'number' ? st.layout.top : null,
@@ -1080,7 +1099,12 @@
             recScope: st.layout.recScopeMigratedV8
               ? ((st.layout.recScope === 'screen' || st.layout.recScope === 'genie') ? st.layout.recScope : 'screen')
               : 'screen',
-            recScopeMigratedV8: true
+            recScopeMigratedV8: true,
+            recAutoMinPill: hasCircleMig ? (st.layout.recAutoMinPill !== false) : true,
+            recAutoMinPen: hasCircleMig ? (st.layout.recAutoMinPen !== false) : true,
+            recCircleDefaultsV1: true,
+            penSizeId: ['S', 'M', 'L'].includes(st.layout.penSizeId) ? st.layout.penSizeId : 'M',
+            penCustomWidth: Number.isFinite(rawPenCustom) && rawPenCustom >= 0.4 && rawPenCustom <= 12 ? Math.round(rawPenCustom * 100) / 100 : null
           };
         }
         if (tmState.activeSubTab === 'session_log' || tmState.activeSubTab === 'calendar') {
@@ -5233,6 +5257,7 @@
   let currentSpeechUtterance = null;
   let audioVisTimeout = null;
   let genieAudioRecDest = null;
+  let genieAudioRecBusGain = null;
   let genieAudioRecActive = false;
 
   function getSharedAudioContext() {
@@ -5242,6 +5267,7 @@
       if (!sharedAudioContext || sharedAudioContext.state === 'closed') {
         sharedAudioContext = new AudioCtx();
         genieAudioRecDest = null;
+        genieAudioRecBusGain = null;
       }
       if (sharedAudioContext.state === 'suspended') {
         sharedAudioContext.resume().catch(() => {});
@@ -5252,12 +5278,30 @@
     }
   }
 
+  function ensureGenieAudioRecBus() {
+    try {
+      const ctx = getSharedAudioContext();
+      if (!ctx) return null;
+      if (!genieAudioRecBusGain) {
+        genieAudioRecBusGain = ctx.createGain();
+        genieAudioRecBusGain.gain.setValueAtTime(1.0, ctx.currentTime);
+      }
+      return genieAudioRecBusGain;
+    } catch {
+      return null;
+    }
+  }
+
   function ensureGenieAudioRecStream() {
     try {
       const ctx = getSharedAudioContext();
       if (!ctx || typeof ctx.createMediaStreamDestination !== 'function') return null;
+      const bus = ensureGenieAudioRecBus();
       if (!genieAudioRecDest) {
         genieAudioRecDest = ctx.createMediaStreamDestination();
+        if (bus) {
+          try { bus.connect(genieAudioRecDest); } catch {}
+        }
       }
       return genieAudioRecDest.stream || null;
     } catch {
@@ -5386,8 +5430,10 @@
       masterGain.connect(ctx.destination);
     }
     try {
-      if (genieAudioRecActive && genieAudioRecDest && ctx === sharedAudioContext) {
-        outNode.connect(genieAudioRecDest);
+      if (genieAudioRecActive && ctx === sharedAudioContext) {
+        const bus = genieAudioRecBusGain || ensureGenieAudioRecBus();
+        if (bus) outNode.connect(bus);
+        else if (genieAudioRecDest) outNode.connect(genieAudioRecDest);
       }
     } catch {}
     return masterGain;
@@ -11871,15 +11917,102 @@
       });
   }
 
+  let instantShellEl = null;
+  let pendingInstantExpand = false;
+  let genieBootScheduled = false;
+
+  function removeInstantGenieBubbleShell() {
+    if (instantShellEl) {
+      try { instantShellEl.remove(); } catch {}
+      instantShellEl = null;
+    }
+    const stray = document.getElementById('aladdin-instant-shell');
+    if (stray) { try { stray.remove(); } catch {} }
+  }
+
+  function mountInstantGenieBubbleShell() {
+    if (!document.body || document.getElementById('aladdin-floating-root') || document.getElementById('aladdin-instant-shell')) return;
+    const shell = document.createElement('div');
+    shell.id = 'aladdin-instant-shell';
+    const initL = savedLayout.bubbleLeft !== null ? savedLayout.bubbleLeft : savedLayout.left;
+    const initT = savedLayout.bubbleTop !== null ? savedLayout.bubbleTop : savedLayout.top;
+    const vw = window.innerWidth || 390;
+    const vh = window.innerHeight || 700;
+    const clampedL = initL !== null ? Math.max(2, Math.min(vw - 62, initL)) : null;
+    const clampedT = initT !== null ? Math.max(2, Math.min(vh - 62, initT)) : null;
+    const posCss = clampedL !== null && clampedT !== null
+      ? `left:${clampedL}px;top:${clampedT}px;right:auto;`
+      : `top:72px;right:12px;`;
+    shell.style.cssText = `position:fixed;z-index:2147483640;${posCss}width:60px;height:60px;border-radius:50%;background:radial-gradient(circle at 32% 28%,#162033 0%,#0c1017 72%);border:1.5px solid rgba(245,158,11,0.52);box-shadow:0 8px 22px rgba(0,0,0,0.58),0 0 12px rgba(245,158,11,0.18);display:flex;align-items:center;justify-content:center;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:none;font-family:"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;transition:transform 0.16s ease;`;
+    const cachedBal = typeof tmState.balance === 'number' && Number.isFinite(tmState.balance) && tmState.balance > 0
+      ? `$${tmState.balance.toFixed(0)}`
+      : '—';
+    shell.innerHTML = `<span style="display:inline-flex;align-items:center;justify-content:center;font-size:30px;line-height:1;filter:drop-shadow(0 2px 5px rgba(0,0,0,0.55));">🧞‍♂️</span><span style="font-size:9px;font-weight:800;color:#34d399;background:#0c1017;padding:1px 6px;border-radius:3px;border:1px solid #1e293b;position:absolute;bottom:-6px;left:50%;transform:translateX(-50%);white-space:nowrap;font-variant-numeric:tabular-nums;box-shadow:0 2px 6px rgba(0,0,0,0.5);">${cachedBal}</span>`;
+
+    let shDrag = false;
+    let shSx = 0, shSy = 0, shIl = 0, shIt = 0;
+    const onShDown = (ev) => {
+      ev.stopPropagation();
+      const pt = ev.touches && ev.touches[0] ? ev.touches[0] : ev;
+      shDrag = false;
+      shSx = pt.clientX;
+      shSy = pt.clientY;
+      const r = shell.getBoundingClientRect();
+      shIl = r.left;
+      shIt = r.top;
+      const onShMove = (mv) => {
+        const mp = mv.touches && mv.touches[0] ? mv.touches[0] : mv;
+        const dx = mp.clientX - shSx;
+        const dy = mp.clientY - shSy;
+        if (Math.abs(dx) > 6 || Math.abs(dy) > 6) {
+          shDrag = true;
+          if (mv.cancelable) mv.preventDefault();
+          const nx = Math.max(2, Math.min((window.innerWidth || 390) - 62, shIl + dx));
+          const ny = Math.max(2, Math.min((window.innerHeight || 700) - 62, shIt + dy));
+          shell.style.left = `${nx}px`;
+          shell.style.top = `${ny}px`;
+          shell.style.right = 'auto';
+          savedLayout.bubbleLeft = nx;
+          savedLayout.bubbleTop = ny;
+          savedLayout.left = nx;
+          savedLayout.top = ny;
+        }
+      };
+      const onShUp = () => {
+        document.removeEventListener('mousemove', onShMove);
+        document.removeEventListener('mouseup', onShUp);
+        document.removeEventListener('touchmove', onShMove);
+        document.removeEventListener('touchend', onShUp);
+      };
+      document.addEventListener('mousemove', onShMove);
+      document.addEventListener('mouseup', onShUp);
+      document.addEventListener('touchmove', onShMove, { passive: false });
+      document.addEventListener('touchend', onShUp);
+    };
+    shell.addEventListener('mousedown', onShDown);
+    shell.addEventListener('touchstart', onShDown, { passive: true });
+    shell.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if (shDrag) return;
+      pendingInstantExpand = true;
+      bootGenieUI();
+    });
+    document.body.appendChild(shell);
+    instantShellEl = shell;
+  }
+
   // =========================================================================
   // 10. UI INJECTION (UNCHANGED FINTECH GLASS HUD + MORPHING LAUNCHER)
   // =========================================================================
   function bootGenieUI() {
     if (!document.body) {
-      setTimeout(bootGenieUI, 50);
+      setTimeout(bootGenieUI, 25);
       return;
     }
-    if (document.getElementById('aladdin-floating-root')) return;
+    if (document.getElementById('aladdin-floating-root')) {
+      removeInstantGenieBubbleShell();
+      return;
+    }
 
     injectPageTelemetryHook();
 
@@ -13439,6 +13572,34 @@
         .al-pen-dot.active {
           transform: scale(1.16); border-color: #ffffff;
           box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.72);
+        }
+        .al-pen-size-ctrl {
+          display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0;
+          background: #0d121d; border: 1px solid #222b3e; border-radius: 3px; padding: 1px 2px;
+        }
+        .al-pen-w-step {
+          width: 20px; height: 22px; border: none; border-radius: 2px;
+          background: #141a28; color: #cbd5e1; font-size: 12px; font-weight: 800;
+          cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+          padding: 0; line-height: 1;
+        }
+        .al-pen-w-step:hover { background: #1e293b; color: #ffffff; }
+        .al-pen-w-step:active { transform: scale(0.92); }
+        .al-pen-w-badge {
+          height: 22px; min-width: 38px; padding: 0 5px; border: 1px solid transparent; border-radius: 2px;
+          background: transparent; color: #7dd3fc; font-size: 9.5px; font-weight: 800;
+          font-variant-numeric: tabular-nums; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+          white-space: nowrap;
+        }
+        .al-pen-w-badge.active {
+          background: rgba(56, 189, 248, 0.16); border-color: rgba(56, 189, 248, 0.55); color: #e0f2fe;
+        }
+        .al-pen-slider-row {
+          display: flex; align-items: center; gap: 7px; padding: 3px 6px;
+          background: #0a0f18; border: 1px solid #1e273a; border-radius: 3px;
+        }
+        .al-pen-width-range {
+          flex: 1; min-width: 90px; height: 4px; accent-color: #38bdf8; cursor: pointer; margin: 0;
         }
 
         /* TOP SCREENSHOT NOTIFICATION TOAST */
@@ -16194,6 +16355,7 @@
     bubble.addEventListener('click', (e) => {
       e.stopPropagation();
       if (isDragging || isResizing) return;
+      if (typeof ensureDeferredTabsHydrated === 'function') ensureDeferredTabsHydrated();
       const bRect = root.getBoundingClientRect();
       if (Number.isFinite(bRect.left) && Number.isFinite(bRect.top)) {
         savedLayout.bubbleLeft = bRect.left;
@@ -16250,9 +16412,9 @@
     ];
 
     const PEN_SIZES = [
-      { id: 'S', pen: 1.8, marker: 10, shape: 1.8, font: 13 },
-      { id: 'M', pen: 3.2, marker: 16, shape: 2.8, font: 17 },
-      { id: 'L', pen: 5.8, marker: 24, shape: 4.5, font: 23 }
+      { id: 'S', pen: 0.9, marker: 8, shape: 0.75, font: 12 },
+      { id: 'M', pen: 1.4, marker: 13, shape: 1.1, font: 15 },
+      { id: 'L', pen: 2.8, marker: 20, shape: 2.2, font: 20 }
     ];
 
     const WM_CUSTOM_SUB_KEY = 'aladdin_wm_custom_sub_v1';
@@ -16319,7 +16481,9 @@
       paused: false,
       tool: 'pen',
       color: '#f8fafc',
-      sizeId: 'M',
+      sizeId: savedLayout.penSizeId || 'M',
+      customWidth: (typeof savedLayout.penCustomWidth === 'number' && Number.isFinite(savedLayout.penCustomWidth)) ? savedLayout.penCustomWidth : null,
+      showWidthSlider: false,
       dashed: false,
       boardMode: 'live', // 'live' | 'white' | 'dark'
       strokes: [],
@@ -16356,7 +16520,8 @@
       mode: 'view',
       penTool: 'pen',
       penColor: '#f8fafc',
-      penSizeId: 'M',
+      penSizeId: savedLayout.penSizeId || 'M',
+      penCustomWidth: (typeof savedLayout.penCustomWidth === 'number' && Number.isFinite(savedLayout.penCustomWidth)) ? savedLayout.penCustomWidth : null,
       penDashed: false,
       watermark: false,
       wmColor: '#ffffff',
@@ -16373,14 +16538,65 @@
       return PEN_SIZES.find(p => p.id === (sizeId || livePenState.sizeId)) || PEN_SIZES[1];
     }
 
-    function getBaseStrokeWidth(tool, sizeId) {
-      const preset = getPenSizePreset(sizeId);
-      if (tool === 'marker') return preset.marker;
+    function clampPenCustomWidth(val) {
+      const n = Number(val);
+      if (!Number.isFinite(n)) return 1.1;
+      return Math.max(0.4, Math.min(12.0, Math.round(n * 10) / 10));
+    }
+
+    function formatPenPx(val) {
+      const n = clampPenCustomWidth(val);
+      return `${Number.isInteger(n) ? n.toFixed(0) : n.toFixed(1)}px`;
+    }
+
+    function getBaseStrokeWidth(tool, sizeId, customWidth) {
       if (tool === 'eraser') return 22;
+      const preset = getPenSizePreset(sizeId);
+      if (typeof customWidth === 'number' && Number.isFinite(customWidth) && customWidth >= 0.4) {
+        const base = clampPenCustomWidth(customWidth);
+        if (tool === 'marker') return Math.max(4, Math.min(36, Math.round(base * 7.5 * 10) / 10));
+        return base;
+      }
+      if (tool === 'marker') return preset.marker;
       if (tool === 'hline' || tool === 'vline' || tool === 'trend' || tool === 'rect' || tool === 'circle' || tool === 'square' || tool === 'arrow') {
         return preset.shape;
       }
       return preset.pen;
+    }
+
+    function getEffectivePenPx(tool, sizeId, customWidth) {
+      if (typeof customWidth === 'number' && Number.isFinite(customWidth) && customWidth >= 0.4) {
+        return clampPenCustomWidth(customWidth);
+      }
+      const preset = getPenSizePreset(sizeId);
+      if (tool === 'hline' || tool === 'vline' || tool === 'trend' || tool === 'rect' || tool === 'circle' || tool === 'square' || tool === 'arrow') {
+        return preset.shape;
+      }
+      return preset.pen;
+    }
+
+    function stepPenWidth(currentVal, dir) {
+      const cur = clampPenCustomWidth(currentVal);
+      const step = cur < 2.0 ? 0.2 : (cur < 5.0 ? 0.5 : 1.0);
+      return clampPenCustomWidth(cur + (dir > 0 ? step : -step));
+    }
+
+    function syncAllPenWidthStates(sizeId, customWidth, persistNow = true) {
+      const nextSize = sizeId || savedLayout.penSizeId || 'M';
+      const nextCustom = (typeof customWidth === 'number' && Number.isFinite(customWidth) && customWidth >= 0.4)
+        ? clampPenCustomWidth(customWidth)
+        : null;
+      savedLayout.penSizeId = nextSize;
+      savedLayout.penCustomWidth = nextCustom;
+      livePenState.sizeId = nextSize;
+      livePenState.customWidth = nextCustom;
+      ssStudioState.penSizeId = nextSize;
+      ssStudioState.penCustomWidth = nextCustom;
+      if (typeof vsState !== 'undefined' && vsState) {
+        vsState.penSizeId = nextSize;
+        vsState.penCustomWidth = nextCustom;
+      }
+      if (persistNow) savePersistedState();
     }
 
     function clonePenStroke(st) {
@@ -16532,7 +16748,7 @@
         ctx.globalAlpha = 1;
         ctx.strokeStyle = stroke.color || '#fbbf24';
         ctx.fillStyle = stroke.color || '#fbbf24';
-        ctx.lineWidth = (stroke.width || 3) * s;
+        ctx.lineWidth = Math.max(0.35 * s, (stroke.width || 1.1) * s);
       }
 
       const p0 = pts[0];
@@ -16558,10 +16774,11 @@
         ctx.lineTo(p1.x * s, p1.y * s);
         ctx.stroke();
         // TradingView-style endpoint anchors
+        const anchorR = Math.max(1.5 * s, Math.min(4.5 * s, ctx.lineWidth * 1.45));
         ctx.setLineDash([]);
         ctx.beginPath();
-        ctx.arc(p0.x * s, p0.y * s, Math.max(2.5 * s, ctx.lineWidth * 1.15), 0, Math.PI * 2);
-        ctx.arc(p1.x * s, p1.y * s, Math.max(2.5 * s, ctx.lineWidth * 1.15), 0, Math.PI * 2);
+        ctx.arc(p0.x * s, p0.y * s, anchorR, 0, Math.PI * 2);
+        ctx.arc(p1.x * s, p1.y * s, anchorR, 0, Math.PI * 2);
         ctx.fill();
       } else if (stroke.tool === 'arrow') {
         const x0 = p0.x * s, y0 = p0.y * s;
@@ -16571,7 +16788,7 @@
         ctx.lineTo(x1, y1);
         ctx.stroke();
         const angle = Math.atan2(y1 - y0, x1 - x0);
-        const headLen = Math.max(10 * s, ctx.lineWidth * 4);
+        const headLen = Math.max(7.5 * s, Math.min(22 * s, ctx.lineWidth * 5.2));
         ctx.setLineDash([]);
         ctx.beginPath();
         ctx.moveTo(x1, y1);
@@ -17756,6 +17973,7 @@
 
       const onBarDown = (ev) => {
         ev.stopPropagation();
+        if (ev.target && ev.target.closest && ev.target.closest('input[type="range"]')) return;
         const isGrip = Boolean(ev.target && ev.target.closest && ev.target.closest('#al-pen-bar-drag'));
         const pt = ev.touches && ev.touches[0] ? ev.touches[0] : ev;
         const sx = pt.clientX;
@@ -17851,12 +18069,26 @@
         { id: 'eraser', svg: AL_PEN_SVG.eraser, title: 'Eraser' }
       ];
       const boardLabels = { live: 'Live', white: 'Whiteboard', dark: 'Darkboard' };
+      const curPx = getEffectivePenPx(livePenState.tool, livePenState.sizeId, livePenState.customWidth);
       livePenBarEl.innerHTML = `
+        ${livePenState.showWidthSlider ? `
+          <div class="al-pen-slider-row" id="al-pen-width-row">
+            <span style="font-size:9px;font-weight:800;color:#94a3b8;white-space:nowrap;">Line</span>
+            <input type="range" id="al-pen-width-slider" class="al-pen-width-range" min="0.4" max="12" step="0.1" value="${curPx}" />
+            <strong id="al-pen-width-val" style="font-size:9.5px;color:#38bdf8;min-width:34px;text-align:right;font-variant-numeric:tabular-nums;">${formatPenPx(curPx)}</strong>
+            <button type="button" class="al-pen-tool-btn" data-pen-act="wReset" style="height:20px;padding:0 6px;font-size:8.5px;" title="Reset to Preset">↺</button>
+          </div>
+        ` : ''}
         <div class="al-pen-row" title="Hold 0.2s anywhere to Drag Toolbar">
           <span class="al-pen-drag" id="al-pen-bar-drag" title="Drag Toolbar Instantly (or hold anywhere 0.2s)">⋮⋮</span>
           ${tools.map(t => `<button type="button" class="al-pen-tool-btn ${livePenState.tool === t.id ? 'active' : ''}" data-pen-tool="${t.id}" title="${t.title}">${t.svg}</button>`).join('')}
           <span class="al-pen-sep"></span>
-          ${PEN_SIZES.map(sz => `<button type="button" class="al-pen-tool-btn ${livePenState.sizeId === sz.id ? 'active' : ''}" data-pen-size="${sz.id}" title="Size ${sz.id}" style="min-width:22px;padding:0 5px;">${sz.id}</button>`).join('')}
+          ${PEN_SIZES.map(sz => `<button type="button" class="al-pen-tool-btn ${livePenState.customWidth === null && livePenState.sizeId === sz.id ? 'active' : ''}" data-pen-size="${sz.id}" title="Size ${sz.id}" style="min-width:22px;padding:0 5px;">${sz.id}</button>`).join('')}
+          <span class="al-pen-size-ctrl" title="Adjust line thickness (0.4px – 12.0px)">
+            <button type="button" class="al-pen-w-step" data-pen-act="wDown" title="Thinner Line">−</button>
+            <button type="button" class="al-pen-w-badge ${livePenState.showWidthSlider || livePenState.customWidth !== null ? 'active' : ''}" data-pen-act="toggleWSlider" title="Tap for Thickness Slider">${formatPenPx(curPx)}</button>
+            <button type="button" class="al-pen-w-step" data-pen-act="wUp" title="Thicker Line">+</button>
+          </span>
           <button type="button" class="al-pen-tool-btn ${livePenState.dashed ? 'active' : ''}" data-pen-act="toggleDash" title="Solid / Dashed Lines" style="padding:0 6px;">${livePenState.dashed ? '- -' : '───'}</button>
           <span class="al-pen-sep"></span>
           ${PEN_COLORS.map(c => `<button type="button" class="al-pen-dot ${livePenState.color === c.id ? 'active' : ''}" data-pen-color="${c.id}" title="${c.label}" style="background:${c.id};"></button>`).join('')}
@@ -17878,6 +18110,27 @@
         </div>
       `;
 
+      const wSlider = livePenBarEl.querySelector('#al-pen-width-slider');
+      if (wSlider) {
+        wSlider.oninput = (se) => {
+          se.stopPropagation();
+          const nextW = clampPenCustomWidth(parseFloat(wSlider.value));
+          syncAllPenWidthStates(livePenState.sizeId, nextW, false);
+          const lbl = livePenBarEl.querySelector('#al-pen-width-val');
+          const bdg = livePenBarEl.querySelector('[data-pen-act="toggleWSlider"]');
+          if (lbl) lbl.textContent = formatPenPx(nextW);
+          if (bdg) {
+            bdg.textContent = formatPenPx(nextW);
+            bdg.classList.add('active');
+          }
+          livePenBarEl.querySelectorAll('[data-pen-size]').forEach(b => b.classList.remove('active'));
+        };
+        wSlider.onchange = (se) => {
+          se.stopPropagation();
+          savePersistedState();
+        };
+      }
+
       livePenBarEl.onclick = (e) => {
         e.stopPropagation();
         if (suppressPenBarClick) return;
@@ -17893,7 +18146,7 @@
         }
         const sBtn = e.target.closest('[data-pen-size]');
         if (sBtn) {
-          livePenState.sizeId = sBtn.getAttribute('data-pen-size') || 'M';
+          syncAllPenWidthStates(sBtn.getAttribute('data-pen-size') || 'M', null, true);
           renderLivePenToolbar();
           return;
         }
@@ -17907,7 +18160,17 @@
         const aBtn = e.target.closest('[data-pen-act]');
         if (aBtn) {
           const act = aBtn.getAttribute('data-pen-act');
-          if (act === 'toggleDash') {
+          if (act === 'wDown' || act === 'wUp') {
+            const base = getEffectivePenPx(livePenState.tool, livePenState.sizeId, livePenState.customWidth);
+            syncAllPenWidthStates(livePenState.sizeId, stepPenWidth(base, act === 'wUp' ? 1 : -1), true);
+            renderLivePenToolbar();
+          } else if (act === 'toggleWSlider') {
+            livePenState.showWidthSlider = !livePenState.showWidthSlider;
+            renderLivePenToolbar();
+          } else if (act === 'wReset') {
+            syncAllPenWidthStates(livePenState.sizeId, null, true);
+            renderLivePenToolbar();
+          } else if (act === 'toggleDash') {
             livePenState.dashed = !livePenState.dashed;
             renderLivePenToolbar();
           } else if (act === 'togglePause') {
@@ -18044,15 +18307,15 @@
           const p0 = pts[0];
           const p1 = pts[pts.length - 1];
           if (st.tool === 'hline') {
-            if (Math.abs(pt.y - p1.y) <= 13) return i;
+            if (Math.abs(pt.y - p1.y) <= 15) return i;
           } else if (st.tool === 'vline') {
-            if (Math.abs(pt.x - p1.x) <= 13) return i;
+            if (Math.abs(pt.x - p1.x) <= 15) return i;
           } else if (st.tool === 'trend' || st.tool === 'arrow') {
-            if (distToSegment(pt.x, pt.y, p0.x, p0.y, p1.x, p1.y) <= 14) return i;
+            if (distToSegment(pt.x, pt.y, p0.x, p0.y, p1.x, p1.y) <= 16) return i;
           } else if (st.tool === 'rect' || st.tool === 'square') {
             const minX = Math.min(p0.x, p1.x), maxX = Math.max(p0.x, p1.x);
             const minY = Math.min(p0.y, p1.y), maxY = Math.max(p0.y, p1.y);
-            if (pt.x >= minX - 9 && pt.x <= maxX + 9 && pt.y >= minY - 9 && pt.y <= maxY + 9) return i;
+            if (pt.x >= minX - 11 && pt.x <= maxX + 11 && pt.y >= minY - 11 && pt.y <= maxY + 11) return i;
           } else if (st.tool === 'circle') {
             const cx = (p0.x + p1.x) * 0.5;
             const cy = (p0.y + p1.y) * 0.5;
@@ -18230,7 +18493,7 @@
         livePenState.activeStroke = {
           tool: livePenState.tool,
           color: livePenState.color,
-          width: getBaseStrokeWidth(livePenState.tool, livePenState.sizeId),
+          width: getBaseStrokeWidth(livePenState.tool, livePenState.sizeId, livePenState.customWidth),
           dashed: Boolean(livePenState.dashed),
           points: [{ x: pt.x, y: pt.y }]
         };
@@ -18517,7 +18780,7 @@
                   mandatory: {
                     chromeMediaSource: 'tab',
                     chromeMediaSourceId: res.streamId,
-                    maxFrameRate: 60
+                    maxFrameRate: 30
                   }
                 },
                 audio: withAudio ? {
@@ -20141,10 +20404,16 @@
           { id: 'text', svg: AL_PEN_SVG.text, title: 'Keyboard Text Note' },
           { id: 'eraser', svg: AL_PEN_SVG.eraser, title: 'Eraser' }
         ];
+        const ssCurPx = getEffectivePenPx(ssStudioState.penTool, ssStudioState.penSizeId, ssStudioState.penCustomWidth);
         penBar.innerHTML = `
           ${tools.map(t => `<button type="button" class="al-pen-tool-btn ${ssStudioState.penTool === t.id ? 'active' : ''}" data-ss-pentool="${t.id}" title="${t.title}">${t.svg}</button>`).join('')}
           <span class="al-pen-sep"></span>
-          ${PEN_SIZES.map(sz => `<button type="button" class="al-pen-tool-btn ${ssStudioState.penSizeId === sz.id ? 'active' : ''}" data-ss-pensize="${sz.id}" title="Size ${sz.id}" style="min-width:22px;padding:0 5px;">${sz.id}</button>`).join('')}
+          ${PEN_SIZES.map(sz => `<button type="button" class="al-pen-tool-btn ${ssStudioState.penCustomWidth === null && ssStudioState.penSizeId === sz.id ? 'active' : ''}" data-ss-pensize="${sz.id}" title="Size ${sz.id}" style="min-width:22px;padding:0 5px;">${sz.id}</button>`).join('')}
+          <span class="al-pen-size-ctrl" title="Adjust line thickness (0.4px – 12.0px)">
+            <button type="button" class="al-pen-w-step" data-ss-penact="wDown" title="Thinner">−</button>
+            <span class="al-pen-w-badge ${ssStudioState.penCustomWidth !== null ? 'active' : ''}" style="cursor:default;min-width:34px;">${formatPenPx(ssCurPx)}</span>
+            <button type="button" class="al-pen-w-step" data-ss-penact="wUp" title="Thicker">+</button>
+          </span>
           <button type="button" class="al-pen-tool-btn ${ssStudioState.penDashed ? 'active' : ''}" data-ss-penact="toggleDash" title="Solid / Dashed Lines" style="padding:0 6px;">${ssStudioState.penDashed ? '- -' : '───'}</button>
           <span class="al-pen-sep"></span>
           ${PEN_COLORS.map(c => `<button type="button" class="al-pen-dot ${ssStudioState.penColor === c.id ? 'active' : ''}" data-ss-pencolor="${c.id}" title="${c.label}" style="background:${c.id};"></button>`).join('')}
@@ -20322,7 +20591,7 @@
         ssStudioState.activeStroke = {
           tool: ssStudioState.penTool,
           color: ssStudioState.penColor,
-          width: getBaseStrokeWidth(ssStudioState.penTool, ssStudioState.penSizeId) * widthRatio,
+          width: getBaseStrokeWidth(ssStudioState.penTool, ssStudioState.penSizeId, ssStudioState.penCustomWidth) * widthRatio,
           dashed: Boolean(ssStudioState.penDashed),
           points: [{ x: pt.x, y: pt.y }]
         };
@@ -20484,7 +20753,7 @@
         }
         const psBtn = e.target.closest('[data-ss-pensize]');
         if (psBtn) {
-          ssStudioState.penSizeId = psBtn.getAttribute('data-ss-pensize') || 'M';
+          syncAllPenWidthStates(psBtn.getAttribute('data-ss-pensize') || 'M', null, true);
           renderScreenshotStudioUI();
           return;
         }
@@ -20498,7 +20767,11 @@
         const paBtn = e.target.closest('[data-ss-penact]');
         if (paBtn) {
           const pact = paBtn.getAttribute('data-ss-penact');
-          if (pact === 'toggleDash') {
+          if (pact === 'wDown' || pact === 'wUp') {
+            const base = getEffectivePenPx(ssStudioState.penTool, ssStudioState.penSizeId, ssStudioState.penCustomWidth);
+            syncAllPenWidthStates(ssStudioState.penSizeId, stepPenWidth(base, pact === 'wUp' ? 1 : -1), true);
+            renderScreenshotStudioUI();
+          } else if (pact === 'toggleDash') {
             ssStudioState.penDashed = !ssStudioState.penDashed;
             renderScreenshotStudioUI();
           } else if (pact === 'undo') {
@@ -20724,22 +20997,22 @@
     ];
 
     const REC_QUALITY_MODES = [
-      { id: '720p',  shortLabel: '720p',  label: '🚀 720p HD (60fps Smooth)', shortPx: 720,  maxLongPx: 1440, bitrate: 3000000 },
-      { id: '1080p', shortLabel: '1080p', label: '⚡ 1080p FHD (Crisp)',       shortPx: 1080, maxLongPx: 1920, bitrate: 5200000 },
-      { id: '2k',    shortLabel: '2K',    label: '💎 2K QHD (1440p)',         shortPx: 1440, maxLongPx: 2560, bitrate: 8000000 },
-      { id: '4k',    shortLabel: '4K',    label: '🎬 4K Ultra (2160p)',       shortPx: 2160, maxLongPx: 3840, bitrate: 11000000 }
+      { id: '720p',  shortLabel: '720p',  label: '🚀 720p HD (30fps Light)', shortPx: 720,  maxLongPx: 1280, bitrate: 2200000 },
+      { id: '1080p', shortLabel: '1080p', label: '⚡ 1080p FHD (Crisp)',     shortPx: 1080, maxLongPx: 1920, bitrate: 3800000 },
+      { id: '2k',    shortLabel: '2K',    label: '💎 2K QHD (1440p)',       shortPx: 1440, maxLongPx: 2560, bitrate: 6200000 },
+      { id: '4k',    shortLabel: '4K',    label: '🎬 4K Ultra (2160p)',     shortPx: 2160, maxLongPx: 3840, bitrate: 8800000 }
     ];
 
     const recState = {
       recording: false,
       paused: false,
       pillMinimized: false,
-      autoMinPill: false,
+      autoMinPill: savedLayout.recAutoMinPill !== false,
       scope: savedLayout.recScope || 'screen', // 'screen' (Zoom-style native 1:1) | 'genie' (Zero-prompt DOM Compositor)
       audioMode: savedLayout.recAudioMode || 'both', // 'both' | 'internal' | 'mic' | 'mute'
       quality: savedLayout.recQuality || '1080p', // '720p' | '1080p' | '2k' | '4k'
       clipQualityId: savedLayout.recQuality || '1080p',
-      autoMinPen: true,
+      autoMinPen: savedLayout.recAutoMinPen !== false,
       recorder: null,
       chunks: [],
       isHardwareStream: false,
@@ -20747,6 +21020,7 @@
       fileExt: 'webm',
       streamsToStop: [],
       audioMixCtx: null,
+      audioMixCleanup: null,
       compositorCanvas: null,
       compositorCtx: null,
       captureTrack: null,
@@ -20806,7 +21080,8 @@
       mode: 'view', // 'view' | 'trim' | 'crop' | 'pen'
       penTool: 'pen',
       penColor: '#f8fafc',
-      penSizeId: 'M',
+      penSizeId: savedLayout.penSizeId || 'M',
+      penCustomWidth: (typeof savedLayout.penCustomWidth === 'number' && Number.isFinite(savedLayout.penCustomWidth)) ? savedLayout.penCustomWidth : null,
       penDashed: false,
       strokes: [],
       redoStack: [],
@@ -21637,9 +21912,15 @@
             renderRecLauncher();
           } else if (act === 'toggleAutoMin') {
             recState.autoMinPen = !recState.autoMinPen;
+            savedLayout.recAutoMinPen = recState.autoMinPen;
+            savedLayout.recCircleDefaultsV1 = true;
+            savePersistedState();
             renderRecLauncher();
           } else if (act === 'toggleAutoMinPill') {
             recState.autoMinPill = !recState.autoMinPill;
+            savedLayout.recAutoMinPill = recState.autoMinPill;
+            savedLayout.recCircleDefaultsV1 = true;
+            savePersistedState();
             renderRecLauncher();
           } else if (act === 'closeLauncher') {
             recLauncherEl.classList.remove('open');
@@ -21840,13 +22121,13 @@
       recState.poSliceJob = null;
     }
 
-    function stepPoDomSliceWorker(vw, vh, nowMs, budgetMs = 2.2) {
+    function stepPoDomSliceWorker(vw, vh, nowMs, budgetMs = 1.4) {
       if (!document.body) return;
-      const dprDom = Math.min(1.35, window.devicePixelRatio || 1.2);
+      const dprDom = Math.min(1.0, window.devicePixelRatio || 1.0);
       const dw = Math.max(1, Math.round(vw * dprDom));
       const dh = Math.max(1, Math.round(vh * dprDom));
 
-      // Frame 0: draw complete initial PO DOM synchronously so first recorded frame is 100% populated
+      // Frame 0: draw complete initial PO DOM once so first recorded frame is 100% populated
       if (!recState.directDomCanvas) {
         recState.lastDirectDomAt = nowMs;
         recState.poDirty = false;
@@ -21868,8 +22149,8 @@
         resetPoSliceJob();
       }
 
-      // Start an iterative double-buffered PO refresh every 1050ms OR immediately after a user interaction via poDirty!
-      if (!recState.poSliceJob && (recState.poDirty || (nowMs - (recState.lastDirectDomAt || 0) >= 1050))) {
+      // Throttled double-buffered DOM refresh (2600ms idle OR dirty user action) keeps Lemur CPU ultra-light
+      if (!recState.poSliceJob && (recState.poDirty || (nowMs - (recState.lastDirectDomAt || 0) >= 2600))) {
         recState.poDirty = false;
         if (!recState.poBackCanvas) recState.poBackCanvas = document.createElement('canvas');
         const bcv = recState.poBackCanvas;
@@ -22024,14 +22305,14 @@
       const { vw, vh } = getFullViewportSize();
       const activeQId = recState.recording ? (recState.clipQualityId || recState.quality) : recState.quality;
       const qPreset = REC_QUALITY_MODES.find(q => q.id === activeQId) || REC_QUALITY_MODES[1];
-      // Optimal mobile-friendly dimensions keep hardware MediaCodec at rock-solid real-time 60fps with zero queue lag!
-      const softShortCap = activeQId === '720p' ? 540 : 680;
-      const softLongCap = activeQId === '720p' ? 1160 : 1380;
+      // Lightweight mobile compositor dimensions keep Android encoder & browser completely responsive
+      const softShortCap = activeQId === '720p' ? 480 : 576;
+      const softLongCap = activeQId === '720p' ? 1040 : 1240;
       const effShort = Math.min(qPreset.shortPx, softShortCap);
-      const effLong = Math.min(qPreset.maxLongPx || 1600, softLongCap);
+      const effLong = Math.min(qPreset.maxLongPx || 1440, softLongCap);
       const scaleByShort = effShort / Math.max(1, Math.min(vw, vh));
       const scaleByLong = effLong / Math.max(1, Math.max(vw, vh));
-      const targetScale = Math.max(1.0, Math.min(2.0, Math.min(scaleByShort, scaleByLong)));
+      const targetScale = Math.max(1.0, Math.min(1.35, Math.min(scaleByShort, scaleByLong)));
       let outW = Math.max(480, Math.round(vw * targetScale));
       let outH = Math.max(480, Math.round(vh * targetScale));
       if (outW % 2 === 1) outW += 1;
@@ -22064,13 +22345,13 @@
       if (bMode === 'live' && !recState.directDomCanvas) {
         refreshCachedCanvasRects(cv, vw, vh);
         recState.lastCanvasListAt = nowMs;
-        stepPoDomSliceWorker(vw, vh, nowMs, 2.2);
+        stepPoDomSliceWorker(vw, vh, nowMs, 1.4);
       }
 
       // FAST GPU BLIT PHASE (Target < 1.5ms total! Zero DOM queries in hot path!)
       ctx.save();
       ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'medium';
+      ctx.imageSmoothingQuality = 'low';
       const sx = outW / vw;
       const sy = outH / vh;
       ctx.scale(sx, sy);
@@ -22090,7 +22371,7 @@
         ctx.restore();
       } else {
         // LAYER 1: Pure GPU blit of Pocket Option live chart canvases using cached rects (ZERO layout thrash!)
-        if (!isDrawingPenNow && (!recState.cachedPoCanvases || recState.lastCanvasListAt === 0 || (nowMs - recState.lastCanvasListAt >= 950))) {
+        if (!isDrawingPenNow && (!recState.cachedPoCanvases || recState.lastCanvasListAt === 0 || (nowMs - recState.lastCanvasListAt >= 1800))) {
           recState.lastCanvasListAt = nowMs;
           refreshCachedCanvasRects(cv, vw, vh);
           refreshedCanvasListThisFrame = true;
@@ -22109,12 +22390,12 @@
           try { ctx.drawImage(recState.directDomCanvas, 0, 0, vw, vh); } catch {}
         }
 
-        // LAYER 3: Atomic AladdinGenie UI front canvas
+        // LAYER 3: Atomic AladdinGenie UI front canvas (1.0x crisp scale)
         if (!recState.genieDomCanvas && root) {
           recState.lastGenieDomAt = nowMs;
           recState.genieDirty = false;
           const gcv = document.createElement('canvas');
-          const dprGenie = Math.min(1.4, window.devicePixelRatio || 1.2);
+          const dprGenie = Math.min(1.0, window.devicePixelRatio || 1.0);
           gcv.width = Math.max(1, Math.round(vw * dprGenie));
           gcv.height = Math.max(1, Math.round(vh * dprGenie));
           const gctx = gcv.getContext('2d');
@@ -22176,18 +22457,19 @@
       const blitMs = (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now()) - frameT0;
       recState.lastFrameDrawEma = (recState.lastFrameDrawEma || 3) * 0.85 + blitMs * 0.15;
 
-      // Keep lightweight fallback compositor subtle & low-CPU (no runaway main-thread thrashing)
-      if (bMode === 'live' && !isDrawingPenNow && blitMs < 7.0) {
+      // Ultra-light dirty-driven background DOM refresh (zero heavy polling spikes!)
+      if (bMode === 'live' && !isDrawingPenNow && blitMs < 6.0) {
+        const genieCooldown = isCardExpanded ? 1900 : 3200;
         const shouldRefreshGenie = Boolean(
           root && !refreshedCanvasListThisFrame && !recState.poSliceJob &&
-          (recState.genieDirty || (nowMs - (recState.lastGenieDomAt || 0) >= 850))
+          (recState.genieDirty || (nowMs - (recState.lastGenieDomAt || 0) >= genieCooldown))
         );
         if (shouldRefreshGenie) {
           recState.lastGenieDomAt = nowMs;
           recState.genieDirty = false;
           if (!recState.genieDomCanvas) recState.genieDomCanvas = document.createElement('canvas');
           const gcv = recState.genieDomCanvas;
-          const dprGenie = Math.min(1.15, window.devicePixelRatio || 1);
+          const dprGenie = Math.min(1.0, window.devicePixelRatio || 1.0);
           const gw = Math.max(1, Math.round(vw * dprGenie));
           const gh = Math.max(1, Math.round(vh * dprGenie));
           if (gcv.width !== gw || gcv.height !== gh) {
@@ -22202,8 +22484,8 @@
             gctx.setTransform(dprGenie, 0, 0, dprGenie, 0, 0);
             paintWholeScreenDirectToCanvas(gctx, vw, vh, { onlyRootEl: root });
           }
-        } else if (!refreshedCanvasListThisFrame && (recState.poDirty || recState.poSliceJob || (nowMs - (recState.lastDirectDomAt || 0) >= 2200))) {
-          const sliceBudget = Math.max(0.9, Math.min(1.5, 4.5 - blitMs));
+        } else if (!refreshedCanvasListThisFrame && (recState.poDirty || recState.poSliceJob || (nowMs - (recState.lastDirectDomAt || 0) >= 2600))) {
+          const sliceBudget = Math.max(0.8, Math.min(1.4, 4.0 - blitMs));
           stepPoDomSliceWorker(vw, vh, nowMs, sliceBudget);
         }
       }
@@ -22221,8 +22503,8 @@
       if (typeof requestAnimationFrame === 'function') {
         const paceLoop = (ts) => {
           if (!recState.compositorCanvas) { recState.compositorRaf = null; return; }
-          // Lightweight 30fps pacing cuts fallback compositor CPU load in half while staying crisp
-          const minGap = (recState.lastFrameDrawEma || 3) > 9.0 ? 46.0 : 31.0;
+          // Adaptive featherweight pacing (24-29fps smooth, drops cleanly under heavy load)
+          const minGap = (recState.lastFrameDrawEma || 3) > 7.5 ? 48.0 : 34.0;
           if (!recState.paused && (ts - (recState.lastCompositeAt || 0) >= minGap)) {
             recState.lastCompositeAt = ts;
             drawGenieCompositeFrame();
@@ -22231,7 +22513,7 @@
         };
         recState.compositorRaf = requestAnimationFrame(paceLoop);
       } else {
-        recState.compositorTimer = setInterval(drawGenieCompositeFrame, 33);
+        recState.compositorTimer = setInterval(drawGenieCompositeFrame, 36);
       }
     }
 
@@ -22309,6 +22591,9 @@
         // Call Native getDisplayMedia IMMEDIATELY on the synchronous user click gesture!
         // Never await chrome.runtime.sendMessage before getDisplayMedia, or Android Lemur expires user activation!
         const hasDisplay = typeof navigator !== 'undefined' && navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function';
+        const displayAudioOpt = wantInternal
+          ? { suppressLocalAudioPlayback: false, echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+          : false;
         if (hasDisplay) {
           try {
             try {
@@ -22316,9 +22601,9 @@
                 video: {
                   width: { ideal: idealW },
                   height: { ideal: idealH },
-                  frameRate: { ideal: recState.clipQualityId === '720p' ? 30 : 45, max: 60 }
+                  frameRate: { ideal: 30, max: 30 }
                 },
-                audio: wantInternal
+                audio: displayAudioOpt
               });
             } catch (firstErr) {
               const fn = firstErr && firstErr.name ? firstErr.name : '';
@@ -22373,7 +22658,7 @@
 
       recState.isHardwareStream = isHardwareStream;
       if (!videoStream) {
-        triggerViewportAssetPrewarm(true);
+        if (safeImgUriCache.size === 0) triggerViewportAssetPrewarm(false);
         const comp = document.createElement('canvas');
         recState.compositorCanvas = comp;
         if (typeof comp.captureStream !== 'function') {
@@ -22388,7 +22673,7 @@
           recState.captureTrack = testTrack;
         } else {
           if (testStream) { try { testStream.getTracks().forEach(t => t.stop()); } catch {} }
-          videoStream = comp.captureStream(30);
+          videoStream = comp.captureStream(28);
           recState.captureTrack = null;
         }
         recState.streamsToStop.push(videoStream);
@@ -22399,7 +22684,7 @@
         const kickDomRefresh = (ev) => {
           if (!recState.recording || livePenState.activeStroke || livePenState._activeLaser) return;
           const nowK = Date.now();
-          if (nowK - (recState.lastDirtyKickAt || 0) < 120) return;
+          if (nowK - (recState.lastDirtyKickAt || 0) < 420) return;
           recState.lastDirtyKickAt = nowK;
           const tgt = ev && ev.target;
           if (root && tgt && root.contains && root.contains(tgt)) {
@@ -22414,7 +22699,7 @@
                 recState.poDirty = true;
                 recState.genieDirty = true;
               }
-            }, 180);
+            }, 320);
           }
         };
         const onRecResize = () => {
@@ -22435,51 +22720,170 @@
         };
       }
 
-      // Direct Audio Pass-Through (only mix with AudioContext when >1 active audio stream to minimize CPU load)
+      // Unified Single-Context Audio Mixer Bus (Balanced Internal App + External Mic + Silent Keepalive Bed)
       let finalAudioTracks = [];
+      let micReady = false;
+      const displayHasAudio = Boolean(displayStream && displayStream.getAudioTracks().length > 0);
       try {
         let micStream = null;
         if (wantMic && typeof navigator !== 'undefined' && navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function') {
           try {
-            micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-            recState.streamsToStop.push(micStream);
+            micStream = await navigator.mediaDevices.getUserMedia({
+              audio: {
+                echoCancellation: true,
+                noiseSuppression: true,
+                autoGainControl: true,
+                channelCount: 1
+              },
+              video: false
+            });
           } catch {
+            try {
+              micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+            } catch {
+              micStream = null;
+            }
+          }
+          if (micStream && micStream.getAudioTracks().length > 0) {
+            micReady = true;
+            recState.streamsToStop.push(micStream);
+          } else {
             showTopScreenshotToast('🎙️ Mic permission denied — recording without mic', 'warn');
           }
         }
 
-        const displayHasAudio = Boolean(displayStream && displayStream.getAudioTracks().length > 0);
-        const internalStream = (wantInternal && (!isHardwareStream || !displayHasAudio || wantMic)) ? ensureGenieAudioRecStream() : null;
-        genieAudioRecActive = Boolean(wantInternal && internalStream);
-
-        const sourceAudioStreams = [];
-        if (displayHasAudio && wantInternal) {
-          sourceAudioStreams.push(new MediaStream(displayStream.getAudioTracks()));
-        }
-        if (internalStream && internalStream.getAudioTracks().length > 0 && wantInternal) {
-          sourceAudioStreams.push(internalStream);
-        }
-        if (micStream && micStream.getAudioTracks().length > 0) {
-          sourceAudioStreams.push(micStream);
-        }
-
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (sourceAudioStreams.length > 1 && AudioCtx) {
-          const mixCtx = new AudioCtx();
+        genieAudioRecActive = Boolean(wantInternal);
+        const mixCtx = (wantInternal || wantMic) ? getSharedAudioContext() : null;
+        if (mixCtx && typeof mixCtx.createMediaStreamDestination === 'function' && (wantInternal || micReady)) {
           if (mixCtx.state === 'suspended' && typeof mixCtx.resume === 'function') {
             await mixCtx.resume().catch(() => {});
           }
           const mixDest = mixCtx.createMediaStreamDestination();
-          sourceAudioStreams.forEach((st) => {
+          const mixNodesToClean = [];
+
+          // Gentle master limiter/compressor prevents clipping while boosting quiet vocal or app sound
+          let masterBus = mixDest;
+          if (typeof mixCtx.createDynamicsCompressor === 'function') {
+            const compNode = mixCtx.createDynamicsCompressor();
+            compNode.threshold.setValueAtTime(-16, mixCtx.currentTime);
+            compNode.knee.setValueAtTime(14, mixCtx.currentTime);
+            compNode.ratio.setValueAtTime(4, mixCtx.currentTime);
+            compNode.attack.setValueAtTime(0.004, mixCtx.currentTime);
+            compNode.release.setValueAtTime(0.18, mixCtx.currentTime);
+            compNode.connect(mixDest);
+            mixNodesToClean.push(compNode);
+            masterBus = compNode;
+          }
+
+          // Continuous sub-audible keepalive bed (-100 dB) guarantees MediaRecorder locks audio timestamps from t=0
+          try {
+            const keepOsc = mixCtx.createOscillator();
+            const keepGain = mixCtx.createGain();
+            keepOsc.frequency.setValueAtTime(32, mixCtx.currentTime);
+            keepGain.gain.setValueAtTime(0.00001, mixCtx.currentTime);
+            keepOsc.connect(keepGain);
+            keepGain.connect(mixDest);
+            keepOsc.start(mixCtx.currentTime);
+            mixNodesToClean.push({
+              disconnect: () => {
+                try { keepOsc.stop(); } catch {}
+                try { keepOsc.disconnect(); } catch {}
+                try { keepGain.disconnect(); } catch {}
+              }
+            });
+          } catch {}
+
+          // Branch 1: Internal App Sound (Display/Tab Audio + Genie Audio Synth + Page/Floating <audio>/<video> elements)
+          if (wantInternal) {
+            const internalGain = mixCtx.createGain();
+            internalGain.gain.setValueAtTime(micReady ? 0.92 : 1.0, mixCtx.currentTime);
+            internalGain.connect(masterBus);
+            mixNodesToClean.push(internalGain);
+
+            // Connect AladdinGenie synthesizer bus directly inside sharedAudioContext (zero cross-context glitch!)
+            const genieBus = ensureGenieAudioRecBus();
+            if (genieBus) {
+              try {
+                genieBus.connect(internalGain);
+                mixNodesToClean.push({
+                  disconnect: () => {
+                    try { genieBus.disconnect(internalGain); } catch {}
+                  }
+                });
+              } catch {}
+            }
+
+            if (displayHasAudio) {
+              try {
+                const dispAudioStream = new MediaStream(displayStream.getAudioTracks());
+                const dispSrc = mixCtx.createMediaStreamSource(dispAudioStream);
+                dispSrc.connect(internalGain);
+                mixNodesToClean.push(dispSrc);
+              } catch {}
+            }
+
+            // Capture live page/floating <audio> & <video> media streams when OS system audio isn't already capturing them
+            if (!displayHasAudio) {
+              try {
+                const mediaEls = document.querySelectorAll('audio, video');
+                for (let mi = 0; mi < mediaEls.length && mi < 12; mi++) {
+                  const mEl = mediaEls[mi];
+                  if (!mEl || mEl === vsVideoEl || mEl.muted) continue;
+                  const capFn = typeof mEl.captureStream === 'function'
+                    ? mEl.captureStream.bind(mEl)
+                    : (typeof mEl.mozCaptureStream === 'function' ? mEl.mozCaptureStream.bind(mEl) : null);
+                  if (!capFn) continue;
+                  try {
+                    const elStream = capFn();
+                    const elAudio = elStream && elStream.getAudioTracks ? elStream.getAudioTracks() : [];
+                    if (elAudio.length > 0) {
+                      const elSrc = mixCtx.createMediaStreamSource(new MediaStream(elAudio));
+                      elSrc.connect(internalGain);
+                      mixNodesToClean.push(elSrc);
+                    }
+                  } catch {}
+                }
+              } catch {}
+            }
+          }
+
+          // Branch 2: External Microphone Voice (Clarity HPF + Balanced Vocal Gain)
+          if (micReady && micStream) {
             try {
-              const src = mixCtx.createMediaStreamSource(st);
-              src.connect(mixDest);
-            } catch {}
-          });
+              const micSrc = mixCtx.createMediaStreamSource(micStream);
+              const micGain = mixCtx.createGain();
+              micGain.gain.setValueAtTime(wantInternal ? 1.35 : 1.25, mixCtx.currentTime);
+              if (typeof mixCtx.createBiquadFilter === 'function') {
+                const hpf = mixCtx.createBiquadFilter();
+                hpf.type = 'highpass';
+                hpf.frequency.setValueAtTime(85, mixCtx.currentTime);
+                hpf.Q.setValueAtTime(0.7, mixCtx.currentTime);
+                micSrc.connect(hpf);
+                hpf.connect(micGain);
+                mixNodesToClean.push(hpf);
+              } else {
+                micSrc.connect(micGain);
+              }
+              micGain.connect(masterBus);
+              mixNodesToClean.push(micSrc, micGain);
+            } catch {
+              // Fallback to raw mic track if WebAudio node fails
+              finalAudioTracks = micStream.getAudioTracks();
+            }
+          }
+
+          if (finalAudioTracks.length === 0) {
+            finalAudioTracks = mixDest.stream.getAudioTracks();
+          }
           recState.audioMixCtx = mixCtx;
-          finalAudioTracks = mixDest.stream.getAudioTracks();
-        } else if (sourceAudioStreams.length === 1) {
-          finalAudioTracks = sourceAudioStreams[0].getAudioTracks();
+          recState.audioMixCleanup = () => {
+            mixNodesToClean.forEach((n) => { try { n.disconnect(); } catch {} });
+            try { mixDest.stream.getTracks().forEach(t => t.stop()); } catch {}
+          };
+        } else if (micReady && micStream) {
+          finalAudioTracks = micStream.getAudioTracks();
+        } else if (wantInternal && displayHasAudio) {
+          finalAudioTracks = displayStream.getAudioTracks();
         }
       } catch {}
 
@@ -22491,7 +22895,7 @@
       const picked = pickSupportedRecorderMime(finalAudioTracks.length > 0);
       const effectiveBitrate = isHardwareStream
         ? qPreset.bitrate
-        : Math.min(qPreset.bitrate, recState.clipQualityId === '720p' ? 2400000 : (recState.clipQualityId === '1080p' ? 3500000 : 4800000));
+        : Math.min(qPreset.bitrate, recState.clipQualityId === '720p' ? 2000000 : (recState.clipQualityId === '1080p' ? 3000000 : 4200000));
       let recorder = null;
       try {
         recorder = new MediaRecorder(combinedStream, { mimeType: picked.mimeType, videoBitsPerSecond: effectiveBitrate });
@@ -22548,7 +22952,7 @@
       recState.pauseStartedAt = 0;
       recState.pausedTotalMs = 0;
       recState.elapsedMs = 0;
-      recorder.start(1000);
+      recorder.start(2000);
 
       recState.timerInterval = setInterval(() => {
         if (!recState.recording || recState.paused) return;
@@ -22558,8 +22962,11 @@
 
       updateRecPillDOM();
       playSoundEffect('click', toolsState.soundVolume, toolsState.toneStyle);
+      const audioTag = (wantInternal && wantMic)
+        ? (micReady ? (displayHasAudio ? 'App+Mic' : 'Genie+Mic') : 'App Audio')
+        : (wantInternal ? 'App Sound' : (micReady ? 'Mic Audio' : 'Muted'));
       showTopScreenshotToast(
-        isHardwareStream ? `🔴 Recording Native Hardware Screen (${qPreset.shortLabel})...` : `🔴 Recording Light Tab Mode (${qPreset.shortLabel})...`,
+        isHardwareStream ? `🔴 Rec Native (${qPreset.shortLabel} · ${audioTag})` : `🔴 Rec Light (${qPreset.shortLabel} · ${audioTag})`,
         'info'
       );
     }
@@ -22620,7 +23027,12 @@
         try { st.getTracks().forEach(tr => tr.stop()); } catch {}
       });
       recState.streamsToStop = [];
-      if (recState.audioMixCtx && typeof recState.audioMixCtx.close === 'function') {
+      if (recState.audioMixCleanup) {
+        try { recState.audioMixCleanup(); } catch {}
+        recState.audioMixCleanup = null;
+      }
+      // Never close sharedAudioContext here so AladdinGenie SFX keep playing reliably!
+      if (recState.audioMixCtx && recState.audioMixCtx !== sharedAudioContext && typeof recState.audioMixCtx.close === 'function') {
         try { recState.audioMixCtx.close().catch(() => {}); } catch {}
       }
       recState.audioMixCtx = null;
@@ -22974,6 +23386,7 @@
         } catch {}
         if (!vidStream) vidStream = expCv.captureStream(60);
         const tracks = [...vidStream.getVideoTracks()];
+        vsVideoEl.volume = 1;
         if (!vsState.muteAudio && typeof vsVideoEl.captureStream === 'function') {
           try {
             const vSt = vsVideoEl.captureStream();
@@ -23284,10 +23697,16 @@
           { id: 'text', svg: AL_PEN_SVG.text, title: 'Keyboard Text Note' },
           { id: 'eraser', svg: AL_PEN_SVG.eraser, title: 'Eraser' }
         ];
+        const vsCurPx = getEffectivePenPx(vsState.penTool, vsState.penSizeId, vsState.penCustomWidth);
         penSub.innerHTML = `
           ${tools.map(t => `<button type="button" class="al-pen-tool-btn ${vsState.penTool === t.id ? 'active' : ''}" data-vs-pentool="${t.id}" title="${t.title}">${t.svg}</button>`).join('')}
           <span class="al-pen-sep"></span>
-          ${PEN_SIZES.map(sz => `<button type="button" class="al-pen-tool-btn ${vsState.penSizeId === sz.id ? 'active' : ''}" data-vs-pensize="${sz.id}" style="min-width:22px;padding:0 5px;">${sz.id}</button>`).join('')}
+          ${PEN_SIZES.map(sz => `<button type="button" class="al-pen-tool-btn ${vsState.penCustomWidth === null && vsState.penSizeId === sz.id ? 'active' : ''}" data-vs-pensize="${sz.id}" style="min-width:22px;padding:0 5px;">${sz.id}</button>`).join('')}
+          <span class="al-pen-size-ctrl" title="Adjust line thickness (0.4px – 12.0px)">
+            <button type="button" class="al-pen-w-step" data-vs-penact="wDown" title="Thinner">−</button>
+            <span class="al-pen-w-badge ${vsState.penCustomWidth !== null ? 'active' : ''}" style="cursor:default;min-width:34px;">${formatPenPx(vsCurPx)}</span>
+            <button type="button" class="al-pen-w-step" data-vs-penact="wUp" title="Thicker">+</button>
+          </span>
           <button type="button" class="al-pen-tool-btn ${vsState.penDashed ? 'active' : ''}" data-vs-penact="toggleDash" style="padding:0 6px;">${vsState.penDashed ? '- -' : '───'}</button>
           <span class="al-pen-sep"></span>
           ${PEN_COLORS.map(c => `<button type="button" class="al-pen-dot ${vsState.penColor === c.id ? 'active' : ''}" data-vs-pencolor="${c.id}" style="background:${c.id};"></button>`).join('')}
@@ -23546,7 +23965,7 @@
         vsState.activeStroke = {
           tool: vsState.penTool,
           color: vsState.penColor,
-          width: getBaseStrokeWidth(vsState.penTool, vsState.penSizeId) * widthRatio,
+          width: getBaseStrokeWidth(vsState.penTool, vsState.penSizeId, vsState.penCustomWidth) * widthRatio,
           dashed: Boolean(vsState.penDashed),
           points: [{ x: pt.x, y: pt.y }]
         };
@@ -23705,7 +24124,7 @@
         }
         const psBtn = e.target.closest('[data-vs-pensize]');
         if (psBtn) {
-          vsState.penSizeId = psBtn.getAttribute('data-vs-pensize') || 'M';
+          syncAllPenWidthStates(psBtn.getAttribute('data-vs-pensize') || 'M', null, true);
           renderVideoStudioUI();
           return;
         }
@@ -23719,7 +24138,12 @@
         const paBtn = e.target.closest('[data-vs-penact]');
         if (paBtn) {
           const pa = paBtn.getAttribute('data-vs-penact');
-          if (pa === 'toggleDash') { vsState.penDashed = !vsState.penDashed; renderVideoStudioUI(); }
+          if (pa === 'wDown' || pa === 'wUp') {
+            const base = getEffectivePenPx(vsState.penTool, vsState.penSizeId, vsState.penCustomWidth);
+            syncAllPenWidthStates(vsState.penSizeId, stepPenWidth(base, pa === 'wUp' ? 1 : -1), true);
+            renderVideoStudioUI();
+          }
+          else if (pa === 'toggleDash') { vsState.penDashed = !vsState.penDashed; renderVideoStudioUI(); }
           else if (pa === 'undo' && vsState.strokes.length > 0) { vsState.redoStack.push(vsState.strokes.pop()); invalidateVideoReadyCache(); drawVideoStudioFrame(); }
           else if (pa === 'redo' && vsState.redoStack.length > 0) { vsState.strokes.push(vsState.redoStack.pop()); invalidateVideoReadyCache(); drawVideoStudioFrame(); }
           else if (pa === 'clear') { vsState.strokes = []; vsState.redoStack = []; vsState.activeStroke = null; invalidateVideoReadyCache(); drawVideoStudioFrame(); }
@@ -24202,7 +24626,15 @@
         }
       }, 280);
     });
-    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    let deferredTabsHydrated = false;
+    function ensureDeferredTabsHydrated() {
+      if (deferredTabsHydrated) return;
+      deferredTabsHydrated = true;
+      renderTradeManager();
+      renderParadoxTab();
+      renderStandaloneToolsTab();
+      updateLogsDisplay();
+    }
 
     // Protect Pocket Option native BUY/SELL clicks against rapid-click panic & cooldown bypass
     document.addEventListener('click', (e) => {
@@ -24233,7 +24665,10 @@
 
     ['change', 'click', 'touchend'].forEach(evtType => {
       document.addEventListener(evtType, (e) => {
-        if (recState.recording) { recState.poDirty = true; recState.lastDirectDomAt = 0; recState.lastGenieDomAt = 0; }
+        if (recState.recording) {
+          if (root && e.target && root.contains && root.contains(e.target)) recState.genieDirty = true;
+          else recState.poDirty = true;
+        }
         if (e.target && !e.target.closest('#aladdin-floating-root')) {
           setTimeout(() => {
             if (document.activeElement !== customStakeInput) {
@@ -24245,24 +24680,78 @@
       }, true);
     });
 
+    // Swap out the instant shell atomically after root mounts (zero flicker!)
+    removeInstantGenieBubbleShell();
     loadDisciplineShieldState();
     clampFloatingBounds();
     syncDisciplineShieldUI();
-    setInterval(syncPOData, 350);
-    syncPOData();
-    renderTradeManager();
-    renderParadoxTab();
-    renderStandaloneToolsTab();
     renderDockActions();
     updatePlanDisplay();
-    updateLogsDisplay();
+
+    if (typeof tmState.balance === 'number' && Number.isFinite(tmState.balance) && tmState.balance > 0 && miniBal) {
+      miniBal.textContent = `$${tmState.balance.toFixed(0)}`;
+    }
+
+    // Defer heavy background DOM mutation observer & hidden-tab builds so Lemur Browser stays silky smooth
+    setTimeout(() => {
+      try { observer.observe(document.body, { childList: true, subtree: true, characterData: true }); } catch {}
+    }, 450);
+
+    setTimeout(() => {
+      ensureDeferredTabsHydrated();
+      syncPOData();
+    }, 45);
+
+    setInterval(syncPOData, 380);
+
+    if (pendingInstantExpand) {
+      pendingInstantExpand = false;
+      ensureDeferredTabsHydrated();
+      isCardExpanded = true;
+      bubble.style.display = 'none';
+      card.style.display = 'flex';
+      clampFloatingBounds(true);
+      drawMiniCandlestickChart();
+      setTimeout(syncPOData, 0);
+    }
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', bootGenieUI, { once: true });
-    setTimeout(() => { if (!document.getElementById('aladdin-floating-root') && document.body) bootGenieUI(); }, 900);
+  function scheduleGenieBoot() {
+    if (genieBootScheduled) return;
+    genieBootScheduled = true;
+    mountInstantGenieBubbleShell();
+    const runBoot = () => {
+      if (!document.getElementById('aladdin-floating-root')) bootGenieUI();
+    };
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => setTimeout(runBoot, 0));
+      setTimeout(runBoot, 90);
+    } else {
+      setTimeout(runBoot, 16);
+    }
+  }
+
+  if (document.body) {
+    scheduleGenieBoot();
   } else {
-    bootGenieUI();
+    const startWhenBodyReady = () => {
+      if (document.body) {
+        scheduleGenieBoot();
+        return true;
+      }
+      return false;
+    };
+    if (typeof MutationObserver === 'function' && document.documentElement) {
+      const bodyWatcher = new MutationObserver(() => {
+        if (startWhenBodyReady()) bodyWatcher.disconnect();
+      });
+      bodyWatcher.observe(document.documentElement, { childList: true });
+    }
+    document.addEventListener('DOMContentLoaded', scheduleGenieBoot, { once: true });
+    const quickPoll = setInterval(() => {
+      if (startWhenBodyReady()) clearInterval(quickPoll);
+    }, 20);
+    setTimeout(() => clearInterval(quickPoll), 3000);
   }
 
   channel.onmessage = function(event) {

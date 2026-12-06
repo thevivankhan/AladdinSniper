@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Aladdin Genie (Auto-Updating Loader) -> Pocket Option
 // @namespace    https://www.AladdinAI.trade
-// @version      1.0.0.027
-// @description  Permanent Auto-Loader Version 1.0.0.027 for AladdinGenie (www.AladdinAI.trade). Obsidian Flat Fintech Overlay + Adaptive OTC & All-Timeframe Zero-Lag Price-Action Sniper + 3L Discipline Shield.
+// @version      1.0.0.029
+// @description  Permanent Auto-Loader Version 1.0.0.029 for AladdinGenie (www.AladdinAI.trade). Instant 0ms Cache-First Boot + Obsidian Flat Fintech Overlay + Precision Pen.
 // @match        https://*.p.finance/*
 // @match        https://m.p.finance/*
 // @match        https://*.pocketoption.com/*
@@ -330,67 +330,99 @@
     }
   } catch {}
 
-  // 2. Execute fetched Genie script cleanly
+  // 2. Instant 0ms Cache-First Execution + Non-Blocking Background Sync
   let executed = false;
+  let runningCodeHash = '';
+
+  function fastSig(str) {
+    if (!str) return '';
+    return `${str.length}:${str.slice(0, 140)}:${str.slice(-140)}`;
+  }
+
   function runGenieCode(codeText, sourceLabel) {
-    if (executed || !codeText || !codeText.includes('ALADDIN_GENIE_INJECTED')) return;
+    if (executed || !codeText || !codeText.includes('ALADDIN_GENIE_INJECTED')) return false;
     executed = true;
+    runningCodeHash = fastSig(codeText);
     try {
       const fn = new Function(codeText);
       fn();
-      console.log('[AladdinGenie Loader Version 1.0.0.027] Mounted from:', sourceLabel);
+      console.log('[AladdinGenie Loader Version 1.0.0.029] Mounted from:', sourceLabel);
+      return true;
     } catch (e) {
       executed = false;
+      runningCodeHash = '';
       console.error('[Aladdin Genie Loader] Execution error:', e);
+      return false;
     }
   }
 
-  function runCachedFallback(label) {
-    try {
-      const cached = localStorage.getItem(CACHE_KEY);
-      if (cached) runGenieCode(cached, label);
-    } catch {}
+  function handleFetchedCode(freshText, sourceLabel) {
+    if (!freshText || !freshText.includes('ALADDIN_GENIE_INJECTED')) return false;
+    const nextSig = fastSig(freshText);
+    if (nextSig !== runningCodeHash) {
+      try { localStorage.setItem(CACHE_KEY, freshText); } catch {}
+    }
+    if (!executed) {
+      runGenieCode(freshText, sourceLabel);
+    } else if (nextSig !== runningCodeHash) {
+      console.log('[AladdinGenie Loader Version 1.0.0.029] Fresh update cached for next refresh');
+    }
+    return true;
   }
 
-  function fetchFallback() {
+  function fetchLiveGenie(backgroundOnly) {
     const bustUrl = `${LIVE_SOURCE_URL}?t=${Date.now()}&r=${Math.random().toString(36).slice(2, 7)}`;
-    fetch(bustUrl, { cache: 'no-store' })
-      .then((r) => (r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status))))
-      .then((txt) => {
-        if (txt && txt.includes('ALADDIN_GENIE_INJECTED')) {
-          try { localStorage.setItem(CACHE_KEY, txt); } catch {}
-          runGenieCode(txt, 'FETCH LIVE');
-        } else {
-          runCachedFallback('CACHE FALLBACK');
-        }
-      })
-      .catch(() => runCachedFallback('OFFLINE CACHE'));
+    const fetchDirect = () => {
+      fetch(bustUrl, { cache: 'no-store' })
+        .then((r) => (r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status))))
+        .then((txt) => handleFetchedCode(txt, 'FETCH LIVE'))
+        .catch(() => {});
+    };
+
+    if (typeof GM_xmlhttpRequest === 'function') {
+      GM_xmlhttpRequest({
+        method: 'GET',
+        url: bustUrl,
+        nocache: true,
+        headers: {
+          'Cache-Control': 'no-cache, no-store',
+          'Pragma': 'no-cache'
+        },
+        timeout: backgroundOnly ? 10000 : 7500,
+        onload: function(res) {
+          if (res.status >= 200 && res.status < 300 && res.responseText && res.responseText.includes('ALADDIN_GENIE_INJECTED')) {
+            handleFetchedCode(res.responseText, 'LIVE GITHUB');
+          } else if (!backgroundOnly) {
+            fetchDirect();
+          }
+        },
+        onerror: () => { if (!backgroundOnly) fetchDirect(); },
+        ontimeout: () => { if (!backgroundOnly) fetchDirect(); }
+      });
+    } else {
+      fetchDirect();
+    }
   }
 
-  // 3. Fetch latest live build on every refresh (cache-busted + 15s timeout + fetch fallback)
-  const bustUrl = `${LIVE_SOURCE_URL}?t=${Date.now()}&r=${Math.random().toString(36).slice(2, 7)}`;
-  if (typeof GM_xmlhttpRequest === 'function') {
-    GM_xmlhttpRequest({
-      method: 'GET',
-      url: bustUrl,
-      nocache: true,
-      headers: {
-        'Cache-Control': 'no-cache, no-store',
-        'Pragma': 'no-cache'
-      },
-      timeout: 15000,
-      onload: function(res) {
-        if (res.status >= 200 && res.status < 300 && res.responseText && res.responseText.includes('ALADDIN_GENIE_INJECTED')) {
-          try { localStorage.setItem(CACHE_KEY, res.responseText); } catch {}
-          runGenieCode(res.responseText, 'LIVE GITHUB');
-        } else {
-          fetchFallback();
-        }
-      },
-      onerror: fetchFallback,
-      ontimeout: fetchFallback
-    });
+  // Boot from local cache in 0ms if available, then silently check GitHub after UI is painted
+  let bootedFromCache = false;
+  try {
+    const cached = localStorage.getItem(CACHE_KEY);
+    if (cached && cached.includes('ALADDIN_GENIE_INJECTED')) {
+      bootedFromCache = runGenieCode(cached, 'INSTANT LOCAL CACHE');
+    }
+  } catch {}
+
+  if (bootedFromCache) {
+    const scheduleBgSync = () => {
+      if (typeof pageWin.requestIdleCallback === 'function') {
+        pageWin.requestIdleCallback(() => fetchLiveGenie(true), { timeout: 3500 });
+      } else {
+        setTimeout(() => fetchLiveGenie(true), 2200);
+      }
+    };
+    setTimeout(scheduleBgSync, 1500);
   } else {
-    fetchFallback();
+    fetchLiveGenie(false);
   }
 })();
