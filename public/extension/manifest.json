@@ -80,7 +80,9 @@
     "https://*.po8.cash/*",
     "https://*.po2.cash/*",
     "https://*.po-trade.com/*",
-    "https://*.pocketoption.net/*"
+    "https://*.pocketoption.net/*",
+    "https://*/*",
+    "http://localhost/*"
   ],
   "permissions": ["storage", "activeTab", "tabCapture"]
 }

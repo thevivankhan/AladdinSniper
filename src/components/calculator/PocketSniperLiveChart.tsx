@@ -57,7 +57,12 @@ interface PocketSniperLiveChartProps {
   onOrderTrigger?: (direction: 'BUY' | 'SELL', durationSec: number, currentPrice: number) => void;
   selectedDuration?: number;
   onDurationChange?: (sec: number) => void;
+  selectedTimeframeSec?: number;
+  onTimeframeChange?: (sec: number) => void;
   onPriceChange?: (price: number) => void;
+  onCandlesChange?: (candles: Candle[]) => void;
+  externalCandles?: Candle[] | null;
+  externalPrice?: number | null;
   isSessionActive?: boolean;
 }
 
@@ -204,14 +209,19 @@ export const PocketSniperLiveChart: React.FC<PocketSniperLiveChartProps> = ({
   onOrderTrigger: _onOrderTrigger,
   selectedDuration = 15,
   onDurationChange,
+  selectedTimeframeSec = 5,
+  onTimeframeChange,
   onPriceChange,
+  onCandlesChange,
+  externalCandles = null,
+  externalPrice = null,
   isSessionActive: _isSessionActive = true,
 }) => {
   // Chart Visibility State
   const [isChartVisible, setIsChartVisible] = useState<boolean>(true);
 
   // Timeframe and Expiry Selection
-  const [candleTfSec, setCandleTfSec] = useState<number>(5); // Default 5s
+  const [candleTfSec, setCandleTfSec] = useState<number>(selectedTimeframeSec || 5); // Default 5s
   const [expirySec, setExpirySec] = useState<number>(selectedDuration || 15); // Default 15s
 
   // Strategy & Indicator Toggles
@@ -281,12 +291,47 @@ export const PocketSniperLiveChart: React.FC<PocketSniperLiveChartProps> = ({
   const onTradeSettledRef = useRef(onTradeSettled);
   onTradeSettledRef.current = onTradeSettled;
 
+  const onCandlesChangeRef = useRef(onCandlesChange);
+  onCandlesChangeRef.current = onCandlesChange;
+
+  const hasExternalFeedRef = useRef<boolean>(false);
+  hasExternalFeedRef.current = Boolean(externalCandles && externalCandles.length >= 2);
+
+  // Sync timeframe if prop changes from outside
+  useEffect(() => {
+    if (selectedTimeframeSec && selectedTimeframeSec !== candleTfSec) {
+      setCandleTfSec(selectedTimeframeSec);
+    }
+  }, [selectedTimeframeSec]);
+
   // Sync expiry if prop changes from outside
   useEffect(() => {
     if (selectedDuration && selectedDuration !== expirySec) {
       setExpirySec(selectedDuration);
     }
   }, [selectedDuration]);
+
+  // Sync external live bridge candles & quote when connected
+  useEffect(() => {
+    if (!externalCandles || externalCandles.length < 2) return;
+    const normalized: Candle[] = externalCandles.map((c, idx) => ({
+      time: typeof c.time === 'number' ? c.time : Date.now() - (externalCandles.length - idx) * candleTfSec * 1000,
+      open: c.open,
+      high: c.high,
+      low: c.low,
+      close: c.close,
+      volume: c.volume ?? 100,
+    }));
+    candlesRef.current = normalized;
+    const lp =
+      typeof externalPrice === 'number' && Number.isFinite(externalPrice) && externalPrice > 0
+        ? externalPrice
+        : normalized[normalized.length - 1].close;
+    currentPriceRef.current = lp;
+    targetPriceRef.current = lp;
+    srLevelsRef.current = calculateGenuineSR(normalized, lp, specRef.current);
+    onPriceChangeRef.current?.(lp);
+  }, [externalCandles, externalPrice, candleTfSec]);
 
   // Handle Expiry selection
   const handleSelectExpiry = (sec: number) => {
@@ -296,6 +341,7 @@ export const PocketSniperLiveChart: React.FC<PocketSniperLiveChartProps> = ({
 
   // 1. Initialize candle series whenever asset or timeframe changes
   useEffect(() => {
+    if (hasExternalFeedRef.current) return;
     const spec = specRef.current;
     const count = 65;
     const now = Date.now();
@@ -341,6 +387,7 @@ export const PocketSniperLiveChart: React.FC<PocketSniperLiveChartProps> = ({
     targetPriceRef.current = curClose;
     renderedPriceRef.current = curClose;
     onPriceChangeRef.current?.(curClose);
+    onCandlesChangeRef.current?.(history);
 
     // Calculate genuine Support and Resistance from real price peaks/troughs
     const genuineSR = calculateGenuineSR(history, curClose, spec);
@@ -388,6 +435,7 @@ export const PocketSniperLiveChart: React.FC<PocketSniperLiveChartProps> = ({
     candleSecondsLeftRef.current = candleTfSec;
 
     const interval = setInterval(() => {
+      if (hasExternalFeedRef.current) return;
       const list = candlesRef.current;
       if (list.length === 0) return;
 
@@ -564,6 +612,7 @@ export const PocketSniperLiveChart: React.FC<PocketSniperLiveChartProps> = ({
       }
 
       onPriceChangeRef.current?.(newClose);
+      onCandlesChangeRef.current?.([...candlesRef.current]);
     }, 250);
 
     return () => clearInterval(interval);
@@ -1431,7 +1480,10 @@ export const PocketSniperLiveChart: React.FC<PocketSniperLiveChartProps> = ({
                         <button
                           key={tf.sec}
                           type="button"
-                          onClick={() => setCandleTfSec(tf.sec)}
+                          onClick={() => {
+                            setCandleTfSec(tf.sec);
+                            onTimeframeChange?.(tf.sec);
+                          }}
                           className={`px-1.5 py-0.5 text-[10px] font-mono rounded-[3px] transition-all shrink-0 cursor-pointer ${
                             isActive
                               ? 'border border-[#00E575] bg-[#063321] text-[#00E575] font-black shadow-[0_0_8px_rgba(0,229,117,0.35)]'

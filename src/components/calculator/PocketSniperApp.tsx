@@ -30,7 +30,6 @@ import {
   Sliders,
   Volume2,
   VolumeX,
-  Radio,
   Timer,
   Check,
   ExternalLink,
@@ -44,7 +43,10 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { DynamicCalculator } from './DynamicCalculator';
-import { PocketSniperLiveChart, ActiveTradeOrder } from './PocketSniperLiveChart';
+import {
+  PocketSniperLiveChart,
+  ActiveTradeOrder,
+} from './PocketSniperLiveChart';
 import { PnLShareCardModal, PnLShareData } from './PnLShareCardModal';
 import { ToolsSettingsTab, AppThemeType } from './ToolsSettingsTab';
 import { TradeManagerControlsCard } from './TradeManagerControlsCard';
@@ -177,7 +179,7 @@ const playDynamicTone = (
 };
 
 export const PocketSniperApp: React.FC = () => {
-  // Navigation tabs (8 tabs including dedicated Goals tab right after Trade)
+  // Navigation tabs (8 tabs including Goals right before Settings)
   const [activeTab, setActiveTab] = useState<
     'trade' | 'goals' | 'settings' | 'session_log' | 'calendar' | 'schedule' | 'matrix' | 'tools'
   >('trade');
@@ -440,6 +442,7 @@ export const PocketSniperApp: React.FC = () => {
   const [activeLiveOrder, setActiveLiveOrder] = useState<ActiveTradeOrder | null>(null);
   const [activeOrderSecondsLeft, setActiveOrderSecondsLeft] = useState<number>(15);
   const [selectedChartDuration, setSelectedChartDuration] = useState<number>(15); // Default 15s expiry as requested
+
   const chartLivePriceRef = useRef<number>(0);
   const lastCountdownTickRef = useRef<number>(-1);
   const poChannelRef = useRef<BroadcastChannel | null>(null);
@@ -1039,40 +1042,30 @@ export const PocketSniperApp: React.FC = () => {
     lastCountdownTickRef.current = -1;
     setActiveLiveOrder(order);
 
-    // Dispatch order to Pocket Option broker tab/extension only when NOT in Test Mode
-    if (!testMode && poChannelRef.current) {
-      poChannelRef.current.postMessage({
-        target: 'POCKET_OPTION',
-        action: 'PLACE_ORDER',
-        direction: dir,
-        stake: nextStake,
-        duration: durationSec,
-        asset: selectedAsset,
-        timestamp: Date.now(),
-      });
+    // Dispatch order to Pocket Option broker tab via BroadcastChannel when NOT in Test Mode
+    if (!testMode) {
+      try {
+        if (poChannelRef.current) {
+          poChannelRef.current.postMessage({
+            target: 'POCKET_OPTION',
+            action: 'PLACE_ORDER',
+            direction: dir,
+            stake: nextStake,
+            duration: durationSec,
+            asset: selectedAsset,
+          });
+        }
+      } catch (e) {
+        console.warn('BroadcastChannel send failed:', e);
+      }
     }
   };
 
-  // Two-Way Sync BroadcastChannel Listener with Pocket Option Floating Extension
+  // Same-Origin BroadcastChannel Listener for Pocket Option broker execution bridge
   useEffect(() => {
     try {
       const channel = new BroadcastChannel('aladdin_pocket_bridge');
       poChannelRef.current = channel;
-
-      channel.onmessage = (event) => {
-        const data = event.data;
-        if (!data) return;
-
-        if (data.type === 'POCKET_PONG') {
-          if (data.asset && typeof data.asset === 'string') {
-            const cleanAsset = data.asset.trim();
-            if (cleanAsset && cleanAsset !== selectedAsset) {
-              const matched = OTC_ASSETS.find((a) => a.toLowerCase().includes(cleanAsset.toLowerCase())) || cleanAsset;
-              setSelectedAsset(matched);
-            }
-          }
-        }
-      };
 
       return () => {
         channel.close();
@@ -1080,7 +1073,7 @@ export const PocketSniperApp: React.FC = () => {
     } catch (e) {
       console.warn('Pocket Option BroadcastChannel notice:', e);
     }
-  }, [selectedAsset]);
+  }, []);
 
   // Real-time active order seconds countdown ticker (15, 14, 13, 12, 11... 0)
   useEffect(() => {

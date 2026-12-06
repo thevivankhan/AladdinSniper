@@ -772,7 +772,10 @@
     glowDefaultTurboV1: true,
     fireworksVariant: 'golden_royal', // 'golden_royal' | 'rockets' | 'dolls' | 'arcade'
     webhookUrl: 'https://api.aladdinai.trade/v1/webhook/trade',
-    apiKey: 'pk_live_aladdin_sniper_92'
+    apiKey: 'pk_live_aladdin_sniper_92',
+    bridgeRelayEnabled: false,
+    bridgePairCode: '',
+    bridgeServerUrl: 'https://www.aladdinai.trade'
   };
 
   let toolsUIState = {
@@ -788,8 +791,16 @@
     exportNotice: null,
     activeAudioEvent: '',
     isAudioPlaying: false,
-    fireworksThemeIdx: 0
+    fireworksThemeIdx: 0,
+    bridgeOnline: false,
+    bridgeLastSyncAt: 0,
+    bridgeError: ''
   };
+
+  let lastRemoteRelayAt = 0;
+  let remoteRelayInFlight = false;
+  const processedRemoteCmdIds = new Set();
+  const pendingRemoteAckIds = [];
 
   let fwState = {
     open: false,
@@ -9851,7 +9862,41 @@
       { id: 'turbo', label: 'Turbo', hint: 'Max Vivid Flash (Default)' }
     ];
 
+    const bridgeCodeClean = String(toolsState.bridgePairCode || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+    const bridgeUrlClean = String(toolsState.bridgeServerUrl || 'https://www.aladdinai.trade').trim();
+    const isBridgeOn = !!toolsState.bridgeRelayEnabled;
+    const isBridgeLive = isBridgeOn && toolsUIState.bridgeOnline && (Date.now() - (toolsUIState.bridgeLastSyncAt || 0) < 6000);
+
     const toolsMainContent = `
+        <!-- 0. ALADDIN AI REMOTE BRIDGE RELAY (LEMUR <-> FLOATING CHROME PWA) -->
+        <div class="al-tm-box al-tm-accent-cyan" style="padding:9px;display:flex;flex-direction:column;gap:6px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:7px;flex:1 1 130px;">
+              <span style="font-size:13px;flex-shrink:0;">📡</span>
+              <div>
+                <strong style="font-size:11px;color:#f8fafc;display:block;">Aladdin AI Remote Bridge</strong>
+                <span style="font-size:8.5px;color:#64748b;display:block;">Lemur PO &harr; Chrome Floating PWA</span>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
+              <span class="al-tag-sq" style="${isBridgeLive ? 'color:#34d399;border-color:rgba(16,185,129,0.5);background:rgba(16,185,129,0.12);' : isBridgeOn ? 'color:#fbbf24;border-color:rgba(245,158,11,0.45);' : 'color:#94a3b8;border-color:rgba(148,163,184,0.22);'}">${isBridgeLive ? '● ONLINE' : isBridgeOn ? 'CONNECTING' : 'OFFLINE'}</span>
+              <button data-tools-act="toggleBridgeRelay" class="al-micro-btn" style="${isBridgeOn ? 'background:rgba(16,185,129,0.2);color:#34d399;border-color:rgba(16,185,129,0.55);' : 'color:#cbd5e1;'}">${isBridgeOn ? 'SYNC ON' : 'CONNECT'}</button>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:110px 1fr;gap:6px;align-items:end;">
+            <div>
+              <span class="al-tm-lbl" style="color:#7dd3fc;margin-bottom:3px;">PAIR CODE</span>
+              <input class="al-tools-bridge-code" type="text" maxlength="12" value="${escHtml(bridgeCodeClean)}" placeholder="AL4X9K" style="width:100%;box-sizing:border-box;background:rgba(2,6,23,0.72);border:1px solid rgba(56,189,248,0.32);border-radius:3px;color:#f8fafc;font-family:monospace;font-size:11px;font-weight:800;letter-spacing:1.2px;padding:5px 7px;text-transform:uppercase;" />
+            </div>
+            <div>
+              <span class="al-tm-lbl" style="color:#7dd3fc;margin-bottom:3px;">SERVER URL</span>
+              <input class="al-tools-bridge-url" type="url" value="${escHtml(bridgeUrlClean)}" placeholder="https://www.aladdinai.trade" style="width:100%;box-sizing:border-box;background:rgba(2,6,23,0.72);border:1px solid rgba(148,163,184,0.25);border-radius:3px;color:#e2e8f0;font-family:monospace;font-size:9.5px;padding:5px 7px;" />
+            </div>
+          </div>
+          ${toolsUIState.bridgeError ? `<div style="font-size:8.5px;color:#fda4af;">⚠️ ${escHtml(toolsUIState.bridgeError)}</div>` : `<div style="font-size:8.5px;color:#64748b;line-height:1.3;">Enter the 6-char Pair Code from Aladdin AI Trade &rarr; Signal tab to mirror chart signals &amp; orders across browsers.</div>`}
+        </div>
+
         <!-- 1. AUDIO & JINGLES ENGINE -->
         <div class="al-tm-box al-tm-accent-emerald" style="padding:9px;display:flex;flex-direction:column;gap:7px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
@@ -11642,7 +11687,7 @@
       updateActiveTradeTicker();
 
       const liveCandles = getActiveCandles().slice(-28);
-      channel.postMessage({
+      const pongPayload = {
         type: 'POCKET_PONG',
         connected: true,
         browser: 'Lemur Floating Overlay',
@@ -11680,10 +11725,89 @@
         activeTrade,
         recentTrades: recentTrades.slice(0, 15),
         timestamp: Date.now()
-      });
+      };
+      channel.postMessage(pongPayload);
+      dispatchRemoteRelay(pongPayload);
     } catch (err) {
       console.warn('[Aladdin Genie Overlay] Sync notice:', err);
     }
+  }
+
+  function executeIncomingBridgeCommand(cmd) {
+    if (!cmd || (!cmd.target && !cmd.action)) return;
+    if (cmd.id) {
+      if (processedRemoteCmdIds.has(cmd.id)) return;
+      processedRemoteCmdIds.add(cmd.id);
+      if (processedRemoteCmdIds.size > 300) {
+        const firstKey = processedRemoteCmdIds.values().next().value;
+        if (firstKey) processedRemoteCmdIds.delete(firstKey);
+      }
+      pendingRemoteAckIds.push(cmd.id);
+    }
+    if (cmd.action === 'SET_AMOUNT' && typeof cmd.stake === 'number') {
+      applyStake(cmd.stake, true);
+    }
+    if (cmd.action === 'SET_TIMING') {
+      autoSyncTimingUntil = Date.now() + 4500;
+      if (cmd.timeframe) setTimeframeUI(cmd.timeframe, false);
+      if (cmd.expiry) setExpiryUI(cmd.expiry, false);
+    }
+    if (cmd.action === 'PLACE_ORDER' && cmd.direction) {
+      if (typeof cmd.duration === 'number' && cmd.duration > 0) {
+        const durLabel = Object.keys(TIMEFRAME_SECONDS).find((k) => TIMEFRAME_SECONDS[k] === cmd.duration);
+        if (durLabel) {
+          autoSyncTimingUntil = Date.now() + 4500;
+          setExpiryUI(durLabel, false);
+        }
+      }
+      executeTrade(cmd.direction, cmd.stake);
+    }
+  }
+
+  function dispatchRemoteRelay(telemetryPayload) {
+    if (!toolsState.bridgeRelayEnabled) return;
+    const codeClean = String(toolsState.bridgePairCode || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const serverClean = String(toolsState.bridgeServerUrl || '').trim().replace(/\/+$/, '');
+    if (codeClean.length < 4 || !/^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(serverClean)) return;
+
+    const now = Date.now();
+    if (remoteRelayInFlight || now - lastRemoteRelayAt < 450) return;
+    lastRemoteRelayAt = now;
+    remoteRelayInFlight = true;
+
+    const ackIds = pendingRemoteAckIds.splice(0, 40);
+    fetch(`${serverClean}/api/bridge/telemetry`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        code: codeClean,
+        telemetry: telemetryPayload,
+        ackIds
+      })
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
+      .then((json) => {
+        const wasOffline = !toolsUIState.bridgeOnline;
+        toolsUIState.bridgeOnline = true;
+        toolsUIState.bridgeLastSyncAt = Date.now();
+        toolsUIState.bridgeError = '';
+        if (Array.isArray(json && json.commands)) {
+          json.commands.forEach((cmd) => executeIncomingBridgeCommand(cmd));
+        }
+        if (wasOffline && savedLayout.activeTab === 'tools') syncAllToolsUIs();
+      })
+      .catch((err) => {
+        const wasOnline = toolsUIState.bridgeOnline;
+        toolsUIState.bridgeOnline = false;
+        toolsUIState.bridgeError = err && err.message ? err.message : 'Relay unreachable';
+        if (wasOnline && savedLayout.activeTab === 'tools') syncAllToolsUIs();
+      })
+      .finally(() => {
+        remoteRelayInFlight = false;
+      });
   }
 
   // =========================================================================
@@ -15229,6 +15353,31 @@
       } else if (act === 'cancelClearLogs') {
         toolsUIState.confirmClearLogs = false;
         syncAllToolsUIs();
+      } else if (act === 'toggleBridgeRelay') {
+        const cleanCode = String(toolsState.bridgePairCode || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const cleanUrl = String(toolsState.bridgeServerUrl || '').trim();
+        if (!toolsState.bridgeRelayEnabled && cleanCode.length < 4) {
+          showNotification('Enter 6-char Pair Code from Aladdin AI Signal tab first', 'error');
+          return true;
+        }
+        if (!toolsState.bridgeRelayEnabled && !/^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(cleanUrl)) {
+          showNotification('Enter a valid https:// Server URL', 'error');
+          return true;
+        }
+        toolsState.bridgePairCode = cleanCode;
+        toolsState.bridgeRelayEnabled = !toolsState.bridgeRelayEnabled;
+        toolsUIState.bridgeError = '';
+        if (!toolsState.bridgeRelayEnabled) {
+          toolsUIState.bridgeOnline = false;
+        }
+        playSoundEffect('click', toolsState.soundVolume, toolsState.toneStyle);
+        savePersistedState();
+        syncAllToolsUIs();
+        if (toolsState.bridgeRelayEnabled) {
+          lastRemoteRelayAt = 0;
+          syncPOData();
+          showNotification(`Bridge Relay ON (${cleanCode})`, 'success');
+        }
       } else if (act === 'resetDefaults') {
         toolsState = {
           soundEnabled: true, soundVolume: 0.85, toneStyle: 'sniper',
@@ -15238,8 +15387,13 @@
           glowDefaultTurboV1: true,
           fireworksVariant: 'golden_royal',
           webhookUrl: 'https://api.aladdinai.trade/v1/webhook/trade',
-          apiKey: 'pk_live_aladdin_sniper_92'
+          apiKey: 'pk_live_aladdin_sniper_92',
+          bridgeRelayEnabled: false,
+          bridgePairCode: '',
+          bridgeServerUrl: 'https://www.aladdinai.trade'
         };
+        toolsUIState.bridgeOnline = false;
+        toolsUIState.bridgeError = '';
         audioEnabled = true;
         if (audioToggleBtn) audioToggleBtn.textContent = '🔊';
         applyGenieTheme('dark');
@@ -15278,6 +15432,17 @@
       }
       if (el.classList && el.classList.contains('al-tools-apikey')) {
         toolsState.apiKey = el.value;
+        savePersistedState();
+        return;
+      }
+      if (el.classList && el.classList.contains('al-tools-bridge-code')) {
+        toolsState.bridgePairCode = String(el.value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+        el.value = toolsState.bridgePairCode;
+        savePersistedState();
+        return;
+      }
+      if (el.classList && el.classList.contains('al-tools-bridge-url')) {
+        toolsState.bridgeServerUrl = el.value;
         savePersistedState();
       }
     }

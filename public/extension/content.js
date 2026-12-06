@@ -772,7 +772,10 @@
     glowDefaultTurboV1: true,
     fireworksVariant: 'golden_royal', // 'golden_royal' | 'rockets' | 'dolls' | 'arcade'
     webhookUrl: 'https://api.aladdinai.trade/v1/webhook/trade',
-    apiKey: 'pk_live_aladdin_sniper_92'
+    apiKey: 'pk_live_aladdin_sniper_92',
+    bridgeRelayEnabled: false,
+    bridgePairCode: '',
+    bridgeServerUrl: 'https://www.aladdinai.trade'
   };
 
   let toolsUIState = {
@@ -788,8 +791,16 @@
     exportNotice: null,
     activeAudioEvent: '',
     isAudioPlaying: false,
-    fireworksThemeIdx: 0
+    fireworksThemeIdx: 0,
+    bridgeOnline: false,
+    bridgeLastSyncAt: 0,
+    bridgeError: ''
   };
+
+  let lastRemoteRelayAt = 0;
+  let remoteRelayInFlight = false;
+  const processedRemoteCmdIds = new Set();
+  const pendingRemoteAckIds = [];
 
   let fwState = {
     open: false,
@@ -4379,9 +4390,9 @@
       const pct = realSignal === 'WAIT' ? marketBiasPct : signalConfidence;
       radarConfFill.style.width = `${Math.max(8, Math.min(100, pct))}%`;
       if (realSignal === 'CALL' || (realSignal === 'WAIT' && marketBiasDir === 'BUY')) {
-        radarConfFill.style.background = 'linear-gradient(90deg, #059669, #34d399)';
+        radarConfFill.style.background = '#10b981';
       } else if (realSignal === 'PUT' || (realSignal === 'WAIT' && marketBiasDir === 'SELL')) {
-        radarConfFill.style.background = 'linear-gradient(90deg, #e11d48, #fb7185)';
+        radarConfFill.style.background = '#f43f5e';
       } else {
         radarConfFill.style.background = '#38bdf8';
       }
@@ -8258,10 +8269,10 @@
   ];
 
   const CH_THEME = {
-    emerald: { accent: '#34d399', border: 'rgba(16,185,129,0.55)', bg: 'rgba(16,185,129,0.08)', bar: 'linear-gradient(90deg,#10b981,#34d399)' },
-    cyan: { accent: '#22d3ee', border: 'rgba(6,182,212,0.55)', bg: 'rgba(6,182,212,0.08)', bar: 'linear-gradient(90deg,#06b6d4,#22d3ee)' },
-    purple: { accent: '#c084fc', border: 'rgba(168,85,247,0.55)', bg: 'rgba(168,85,247,0.08)', bar: 'linear-gradient(90deg,#a855f7,#c084fc)' },
-    amber: { accent: '#fbbf24', border: 'rgba(245,158,11,0.55)', bg: 'rgba(245,158,11,0.08)', bar: 'linear-gradient(90deg,#f59e0b,#fbbf24)' }
+    emerald: { accent: '#34d399', border: 'rgba(16,185,129,0.5)', bg: 'rgba(16,185,129,0.08)', bar: '#10b981' },
+    cyan: { accent: '#38bdf8', border: 'rgba(56,189,248,0.5)', bg: 'rgba(56,189,248,0.08)', bar: '#38bdf8' },
+    purple: { accent: '#7dd3fc', border: 'rgba(56,189,248,0.45)', bg: 'rgba(56,189,248,0.08)', bar: '#38bdf8' },
+    amber: { accent: '#fbbf24', border: 'rgba(245,158,11,0.5)', bg: 'rgba(245,158,11,0.08)', bar: '#f59e0b' }
   };
 
   function getParadoxModeConfig(mode) {
@@ -8702,7 +8713,7 @@
         // Brand & Report Title Banner on Page 1
         cur.ctx.fillStyle = '#0f172a';
         cur.ctx.fillRect(padX, y, W - padX * 2, 126);
-        cur.ctx.strokeStyle = '#6366f1';
+        cur.ctx.strokeStyle = '#38bdf8';
         cur.ctx.lineWidth = 2;
         cur.ctx.strokeRect(padX, y, W - padX * 2, 126);
 
@@ -8721,8 +8732,8 @@
         const kpis = [
           { lbl: 'SEED AT RISK', val: `${sym}${(activePlan.phases[0].start || 1.11).toFixed(2)}`, col: '#fbbf24' },
           { lbl: 'PLAN PROFIT', val: `${sym}${st.totalProfit.toFixed(2)}`, col: '#34d399' },
-          { lbl: 'VAULT LOCKED', val: `${sym}${totalVaultCombined.toFixed(2)}`, col: '#22d3ee' },
-          { lbl: 'WINS / CYCLES', val: `${doneStepsCount}/${totalPlanSteps} · ×${planCycles}`, col: '#c084fc' }
+          { lbl: 'VAULT LOCKED', val: `${sym}${totalVaultCombined.toFixed(2)}`, col: '#38bdf8' },
+          { lbl: 'WINS / CYCLES', val: `${doneStepsCount}/${totalPlanSteps} · ×${planCycles}`, col: '#7dd3fc' }
         ];
         const kGap = 16;
         const kW = (W - padX * 2 - kGap * 3) / 4;
@@ -9604,10 +9615,10 @@
           <div style="font-size:13.5px;font-weight:800;color:#6ee7b7;margin-top:2px;">${fmtMoney(endAmt)}</div>
           <span style="font-size:8.5px;color:rgba(110,231,183,0.78);">Compounded</span>
         </div>
-        <div class="al-tm-box al-tm-accent-violet" style="padding:8px 9px;border-color:rgba(168,85,247,0.42);">
-          <span class="al-tm-lbl" style="color:#c084fc;">Banked Vault</span>
-          <div style="font-size:13.5px;font-weight:800;color:#e9d5ff;margin-top:2px;">${fmtMoney(vaulted)}</div>
-          <span style="font-size:8.5px;color:rgba(192,132,252,0.82);">Secured</span>
+        <div class="al-tm-box" style="padding:8px 9px;border-color:rgba(56,189,248,0.35);">
+          <span class="al-tm-lbl" style="color:#7dd3fc;">Banked Vault</span>
+          <div style="font-size:13.5px;font-weight:800;color:#e0f2fe;margin-top:2px;">${fmtMoney(vaulted)}</div>
+          <span style="font-size:8.5px;color:#7dd3fc;">Secured</span>
         </div>
         <div class="al-tm-box al-tm-accent-amber" style="padding:8px 9px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
@@ -9629,12 +9640,12 @@
         <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(96px, 1fr));gap:5px;">
           ${mxState.daily.tiers.map((tier, idx) => {
             const isAct = endTier && endTier.id === tier.id;
-            const cols = ['#22d3ee', '#34d399', '#c084fc', '#fbbf24'][idx % 4];
+            const cols = ['#38bdf8', '#34d399', '#7dd3fc', '#fbbf24'][idx % 4];
             const rangeStr = tier.maxBalance === null
               ? `>${fmtMoney(tier.minBalance, mxState.currency, 0)}`
               : `${fmtMoney(tier.minBalance, mxState.currency, 0)}-${fmtMoney(tier.maxBalance, mxState.currency, 0)}`;
             return `
-              <div class="al-tm-tile" style="padding:6px 7px;border-color:${isAct ? cols : 'rgba(148,163,184,0.2)'};${isAct ? `box-shadow:0 3px 10px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.2), 0 0 10px ${cols}26;` : ''}">
+              <div class="al-tm-tile" style="padding:6px 7px;border-color:${isAct ? cols : '#1b2233'};${isAct ? `background:rgba(56,189,248,0.08);` : ''}">
                 <div style="display:flex;justify-content:space-between;font-size:9.5px;font-weight:800;color:#e2e8f0;">
                   <span style="color:${cols};">${escHtml(tier.name.split(' ')[0])} (T${idx + 1})</span>
                   <span>${tier.returnRate}%</span>
@@ -9651,7 +9662,7 @@
       <div class="al-tm-box" style="padding:8px 9px;display:flex;flex-direction:column;gap:7px;">
         <div class="al-tm-grid2" style="gap:5px;">
           <div class="al-comp-field">
-            <label><span style="color:#7dd3fc;">Start Capital (${activeSym})</span><button data-mx-act="syncPO" class="al-tag-sq" style="background:rgba(6,182,212,0.16);color:#22d3ee;border-color:rgba(6,182,212,0.35);cursor:pointer;padding:1px 5px;">PO</button></label>
+            <label><span style="color:#7dd3fc;">Start Capital (${activeSym})</span><button data-mx-act="syncPO" class="al-tag-sq" style="background:rgba(56,189,248,0.14);color:#38bdf8;border-color:rgba(56,189,248,0.35);cursor:pointer;padding:1px 5px;">PO</button></label>
             <input type="number" step="any" min="1" data-mx-in="d_cap" value="${mxState.daily.startingCapital}" />
           </div>
           <div class="al-comp-field">
@@ -9659,7 +9670,7 @@
             <input type="number" step="0.1" min="0.1" max="100" data-mx-in="d_rate" value="${mxState.daily.dailyReturnRate}" />
           </div>
           <div class="al-comp-field">
-            <label><span style="color:#c084fc;">Horizon (Days)</span></label>
+            <label><span style="color:#7dd3fc;">Horizon (Days)</span></label>
             <input type="number" step="1" min="1" max="365" data-mx-in="d_days" value="${mxState.daily.daysCount}" />
           </div>
           <div class="al-comp-field">
@@ -9672,7 +9683,7 @@
           ${[3, 5, 8, 10].map(r => `<button data-mx-preset-rate="${r}" class="al-nk-chip ${mxState.daily.dailyReturnRate === r ? 'active' : ''}">${r}%</button>`).join('')}
         </div>
         <div class="al-tm-tile" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;padding:6px 8px;font-size:9.5px;">
-          <span style="color:#94a3b8;font-weight:700;">Reinvest <strong style="color:#34d399;">${mxState.daily.reinvestmentPercent}%</strong> · Vault <strong style="color:#c084fc;">${100 - mxState.daily.reinvestmentPercent}%</strong></span>
+          <span style="color:#94a3b8;font-weight:700;">Reinvest <strong style="color:#34d399;">${mxState.daily.reinvestmentPercent}%</strong> · Vault <strong style="color:#38bdf8;">${100 - mxState.daily.reinvestmentPercent}%</strong></span>
           <div style="display:flex;flex-wrap:wrap;gap:3px;">
             ${[100, 80, 70, 50].map(sp => `<button data-mx-reinv="${sp}" class="al-nk-chip ${mxState.daily.reinvestmentPercent === sp ? 'active' : ''}">${sp}%</button>`).join('')}
           </div>
@@ -9690,7 +9701,7 @@
             <input type="number" step="0.1" min="0.1" data-mx-in="s_cap" value="${mxState.step.startingCapital}" />
           </div>
           <div class="al-comp-field">
-            <label><span style="color:#c084fc;">Steps</span></label>
+            <label><span style="color:#fbbf24;">Steps</span></label>
             <input type="number" step="1" min="2" max="30" data-mx-in="s_steps" value="${mxState.step.stepsCount}" />
           </div>
           <div class="al-comp-field">
@@ -9713,7 +9724,7 @@
         <div class="al-tm-box" style="padding:8px 9px;">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;margin-bottom:6px;">
             <span style="font-size:9.5px;font-weight:800;color:#e2e8f0;letter-spacing:0.3px;">Growth Trajectory</span>
-            <span style="font-size:8.5px;color:#7dd3fc;font-weight:700;"><span style="color:#22d3ee;">● Total</span> · <span style="color:#34d399;">● Active</span></span>
+            <span style="font-size:8.5px;color:#7dd3fc;font-weight:700;"><span style="color:#38bdf8;">● Total</span> · <span style="color:#34d399;">● Active</span></span>
           </div>
           <div class="al-tm-tile" style="padding:4px 6px;">
             <canvas id="al-mx-chart-canvas" style="width:100%;height:115px;display:block;"></canvas>
@@ -9730,9 +9741,9 @@
                 <tr>
                   <td style="color:#94a3b8;font-weight:700;">D${r.dayIndex}</td>
                   <td>${escHtml(r.formattedDate)}</td>
-                  <td style="color:#22d3ee;">${r.effectiveReturnRate}%</td>
+                  <td style="color:#38bdf8;">${r.effectiveReturnRate}%</td>
                   <td style="color:#34d399;">+${fmtMoney(r.grossProfit)}</td>
-                  <td style="color:#c084fc;">+${fmtMoney(r.withdrawnProfit)}</td>
+                  <td style="color:#7dd3fc;">+${fmtMoney(r.withdrawnProfit)}</td>
                   <td style="text-align:right;font-weight:800;color:#f8fafc;">${fmtMoney(r.endBalance)}</td>
                 </tr>
               `).join('')}
@@ -9746,10 +9757,10 @@
             <tbody>
               ${res.rows.map(r => `
                 <tr data-push-stake="${r.stakeAmount.toFixed(2)}" style="cursor:pointer;">
-                  <td style="color:#c084fc;font-weight:700;">S${r.stepIndex}${r.isPhaseTarget ? ' ★' : ''}</td>
+                  <td style="color:#7dd3fc;font-weight:700;">S${r.stepIndex}${r.isPhaseTarget ? ' ★' : ''}</td>
                   <td style="color:#fbbf24;font-weight:800;">$${r.stakeAmount.toFixed(2)}</td>
                   <td style="color:#34d399;">+${fmtMoney(r.grossProfit)}</td>
-                  <td style="color:#c084fc;">+${fmtMoney(r.lockedProfit)}</td>
+                  <td style="color:#7dd3fc;">+${fmtMoney(r.lockedProfit)}</td>
                   <td style="text-align:right;font-weight:800;color:#f8fafc;">${fmtMoney(r.totalValue)}</td>
                 </tr>
               `).join('')}
@@ -9851,7 +9862,41 @@
       { id: 'turbo', label: 'Turbo', hint: 'Max Vivid Flash (Default)' }
     ];
 
+    const bridgeCodeClean = String(toolsState.bridgePairCode || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+    const bridgeUrlClean = String(toolsState.bridgeServerUrl || 'https://www.aladdinai.trade').trim();
+    const isBridgeOn = !!toolsState.bridgeRelayEnabled;
+    const isBridgeLive = isBridgeOn && toolsUIState.bridgeOnline && (Date.now() - (toolsUIState.bridgeLastSyncAt || 0) < 6000);
+
     const toolsMainContent = `
+        <!-- 0. ALADDIN AI REMOTE BRIDGE RELAY (LEMUR <-> FLOATING CHROME PWA) -->
+        <div class="al-tm-box al-tm-accent-cyan" style="padding:9px;display:flex;flex-direction:column;gap:6px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:7px;flex:1 1 130px;">
+              <span style="font-size:13px;flex-shrink:0;">📡</span>
+              <div>
+                <strong style="font-size:11px;color:#f8fafc;display:block;">Aladdin AI Remote Bridge</strong>
+                <span style="font-size:8.5px;color:#64748b;display:block;">Lemur PO &harr; Chrome Floating PWA</span>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
+              <span class="al-tag-sq" style="${isBridgeLive ? 'color:#34d399;border-color:rgba(16,185,129,0.5);background:rgba(16,185,129,0.12);' : isBridgeOn ? 'color:#fbbf24;border-color:rgba(245,158,11,0.45);' : 'color:#94a3b8;border-color:rgba(148,163,184,0.22);'}">${isBridgeLive ? '● ONLINE' : isBridgeOn ? 'CONNECTING' : 'OFFLINE'}</span>
+              <button data-tools-act="toggleBridgeRelay" class="al-micro-btn" style="${isBridgeOn ? 'background:rgba(16,185,129,0.2);color:#34d399;border-color:rgba(16,185,129,0.55);' : 'color:#cbd5e1;'}">${isBridgeOn ? 'SYNC ON' : 'CONNECT'}</button>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:110px 1fr;gap:6px;align-items:end;">
+            <div>
+              <span class="al-tm-lbl" style="color:#7dd3fc;margin-bottom:3px;">PAIR CODE</span>
+              <input class="al-tools-bridge-code" type="text" maxlength="12" value="${escHtml(bridgeCodeClean)}" placeholder="AL4X9K" style="width:100%;box-sizing:border-box;background:rgba(2,6,23,0.72);border:1px solid rgba(56,189,248,0.32);border-radius:3px;color:#f8fafc;font-family:monospace;font-size:11px;font-weight:800;letter-spacing:1.2px;padding:5px 7px;text-transform:uppercase;" />
+            </div>
+            <div>
+              <span class="al-tm-lbl" style="color:#7dd3fc;margin-bottom:3px;">SERVER URL</span>
+              <input class="al-tools-bridge-url" type="url" value="${escHtml(bridgeUrlClean)}" placeholder="https://www.aladdinai.trade" style="width:100%;box-sizing:border-box;background:rgba(2,6,23,0.72);border:1px solid rgba(148,163,184,0.25);border-radius:3px;color:#e2e8f0;font-family:monospace;font-size:9.5px;padding:5px 7px;" />
+            </div>
+          </div>
+          ${toolsUIState.bridgeError ? `<div style="font-size:8.5px;color:#fda4af;">⚠️ ${escHtml(toolsUIState.bridgeError)}</div>` : `<div style="font-size:8.5px;color:#64748b;line-height:1.3;">Enter the 6-char Pair Code from Aladdin AI Trade &rarr; Signal tab to mirror chart signals &amp; orders across browsers.</div>`}
+        </div>
+
         <!-- 1. AUDIO & JINGLES ENGINE -->
         <div class="al-tm-box al-tm-accent-emerald" style="padding:9px;display:flex;flex-direction:column;gap:7px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
@@ -9900,7 +9945,7 @@
           </div>
 
           <div>
-            <span class="al-tm-lbl" style="color:#c084fc;margin-bottom:4px;">AUDIO EVENT FILTERS</span>
+            <span class="al-tm-lbl" style="color:#fbbf24;margin-bottom:4px;">AUDIO EVENT FILTERS</span>
             <div class="al-tools-cat-grid">
               ${[
                 { k: 'signals', l: 'Signals' },
@@ -9921,12 +9966,12 @@
             <div class="al-tools-sb-grid">
               <button data-tools-act="testWin" class="al-micro-btn" style="color:#34d399;">Win Chime</button>
               <button data-tools-act="testStreak" class="al-micro-btn" style="color:#fbbf24;">Streak Arp</button>
-              <button data-tools-act="testTarget" class="al-micro-btn" style="color:#67e8f9;">Fanfare</button>
+              <button data-tools-act="testTarget" class="al-micro-btn" style="color:#7dd3fc;">Fanfare</button>
               <button data-tools-act="testSignal" class="al-micro-btn" style="color:#38bdf8;">Radar Ping</button>
               <button data-tools-act="testLoss" class="al-micro-btn" style="color:#fda4af;">Soft Loss</button>
-              <button data-tools-act="testStage" class="al-micro-btn" style="color:#c084fc;">Stage Lock</button>
+              <button data-tools-act="testStage" class="al-micro-btn" style="color:#7dd3fc;">Stage Lock</button>
               <button data-tools-act="testCountdown" class="al-micro-btn">Tick</button>
-              <button data-tools-act="testFireworks" class="al-micro-btn" style="background:rgba(245,158,11,0.18);color:#fbbf24;border-color:rgba(245,158,11,0.48);">💥 FIREWORKS</button>
+              <button data-tools-act="testFireworks" class="al-micro-btn" style="background:rgba(245,158,11,0.16);color:#fbbf24;border-color:rgba(245,158,11,0.45);">💥 FIREWORKS</button>
             </div>
           </div>
 
@@ -9983,7 +10028,7 @@
         </div>
 
         <!-- 3. BROKER INTEGRATION HUB -->
-        <div class="al-tm-box al-tm-accent-violet" style="padding:9px;display:flex;flex-direction:column;gap:6px;">
+        <div class="al-tm-box" style="padding:9px;display:flex;flex-direction:column;gap:6px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:5px;flex-wrap:wrap;">
             <strong style="font-size:11px;color:#f8fafc;">🔗 Broker Integration Hub</strong>
             <span class="al-tag-sq" style="${toolsUIState.pingStatus === 'success' ? 'color:#34d399;border-color:rgba(16,185,129,0.55);' : toolsUIState.pingStatus === 'testing' ? 'color:#fbbf24;border-color:rgba(245,158,11,0.55);' : toolsUIState.pingStatus === 'error' ? 'color:#fb7185;border-color:rgba(244,63,94,0.55);' : 'color:#94a3b8;'}">${toolsUIState.pingStatus === 'success' ? `200 OK · ${toolsUIState.pingLatency}ms` : toolsUIState.pingStatus === 'testing' ? 'PINGING...' : toolsUIState.pingStatus === 'error' ? 'INVALID URL' : 'WEBHOOK READY'}</span>
@@ -9997,21 +10042,21 @@
               <span>API Bearer Token</span>
               <span style="display:flex;gap:4px;">
                 <button data-tools-act="toggleApiKey" class="al-micro-btn" style="height:16px;font-size:8px;">${toolsUIState.showApiKey ? 'Hide' : 'Show'}</button>
-                <button data-tools-act="copyApiKey" class="al-micro-btn" style="height:16px;font-size:8px;color:#67e8f9;">${toolsUIState.copiedKey ? 'Copied!' : 'Copy'}</button>
+                <button data-tools-act="copyApiKey" class="al-micro-btn" style="height:16px;font-size:8px;color:#7dd3fc;">${toolsUIState.copiedKey ? 'Copied!' : 'Copy'}</button>
               </span>
             </label>
             <input class="al-tools-apikey" type="${toolsUIState.showApiKey ? 'text' : 'password'}" value="${escHtml(toolsState.apiKey)}" />
           </div>
           <div class="al-tools-btn-grid3">
-            <button data-tools-act="testPing" class="al-tm-btn-sec" style="color:#22d3ee;border-color:rgba(6,182,212,0.4);">Test Ping</button>
+            <button data-tools-act="testPing" class="al-tm-btn-sec" style="color:#38bdf8;border-color:rgba(56,189,248,0.4);">Test Ping</button>
             <button data-tools-act="togglePayload" class="al-tm-btn-sec">${toolsUIState.showPayloadModal ? 'Hide JSON' : 'Payload JSON'}</button>
             <button data-tools-act="saveWebhook" class="al-tm-cta-amber" style="padding:6px 8px;font-size:10px;">${toolsUIState.saveFeedback ? '✓ Saved!' : 'Save Config'}</button>
           </div>
-          ${toolsUIState.showPayloadModal ? `<pre style="margin:0;padding:7px;border-radius:3px;background:rgba(2,6,23,0.78);border:1px solid rgba(148,163,184,0.22);box-shadow:inset 0 2px 4px rgba(0,0,0,0.65);color:#6ee7b7;font-size:8.5px;overflow-x:auto;white-space:pre-wrap;word-break:break-word;">${escHtml(samplePayload)}</pre>` : ''}
+          ${toolsUIState.showPayloadModal ? `<pre style="margin:0;padding:7px;border-radius:6px;background:#0a0e16;border:1px solid #1e273a;color:#6ee7b7;font-size:8.5px;overflow-x:auto;white-space:pre-wrap;word-break:break-word;">${escHtml(samplePayload)}</pre>` : ''}
         </div>
 
         <!-- 4. SESSION HISTORY & DATA EXPORT -->
-        <div class="al-tm-box al-tm-accent-amber" style="padding:9px;display:flex;flex-direction:column;gap:6px;">
+        <div class="al-tm-box" style="padding:9px;display:flex;flex-direction:column;gap:6px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:5px;flex-wrap:wrap;">
             <strong style="font-size:11px;color:#f8fafc;">📦 History &amp; Export</strong>
             <span class="al-tag-sq" style="color:#fbbf24;border-color:rgba(245,158,11,0.3);">${tmState.sessionLogs.length} Sessions</span>
@@ -10021,7 +10066,7 @@
             <button data-tools-act="exportJSON" class="al-tm-btn-sec" style="color:#38bdf8;border-color:rgba(56,189,248,0.4);">⬇ Export JSON</button>
           </div>
           ${toolsUIState.confirmClearLogs ? `
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap;padding:7px;border-radius:3px;background:linear-gradient(180deg, rgba(244,63,94,0.18) 0%, rgba(136,19,55,0.28) 100%);border:1px solid rgba(244,63,94,0.48);box-shadow:0 3px 8px rgba(0,0,0,0.45), inset 0 1px 0 rgba(254,205,211,0.18);">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap;padding:7px;border-radius:6px;background:rgba(244,63,94,0.14);border:1px solid rgba(244,63,94,0.48);">
               <span style="font-size:9.5px;font-weight:800;color:#fda4af;">Delete all ${tmState.sessionLogs.length} session logs?</span>
               <div style="display:flex;gap:4px;flex-wrap:wrap;">
                 <button data-tools-act="confirmClearLogs" class="al-micro-btn" style="background:#f43f5e;color:#fff;border-color:#f43f5e;">Yes, Clear</button>
@@ -10040,7 +10085,7 @@
 
     const rulesTabContent = `
         <!-- RULES & T&C HEADER -->
-        <div class="al-tm-box al-tm-accent-cyan" style="padding:9px;display:flex;flex-direction:column;gap:5px;">
+        <div class="al-tm-box" style="padding:9px;display:flex;flex-direction:column;gap:5px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:5px;flex-wrap:wrap;">
             <strong style="font-size:11px;color:#f8fafc;">📜 AladdinGenie Complete Rules &amp; Guide</strong>
             <span class="al-tag-sq" style="color:#38bdf8;border-color:rgba(56,189,248,0.4);">A TO Z SYSTEM</span>
@@ -10051,7 +10096,7 @@
         </div>
 
         <!-- 1. SIGNAL RADAR & CONFLUENCE -->
-        <div class="al-tm-box al-tm-accent-emerald" style="padding:9px;display:flex;flex-direction:column;gap:4px;">
+        <div class="al-tm-box" style="padding:9px;display:flex;flex-direction:column;gap:4px;">
           <strong style="font-size:10.5px;color:#34d399;">1. Live Signal Radar &amp; Hybrid Glow</strong>
           <ul class="al-rules-list">
             <li><strong>Live Chart Telemetry:</strong> Reads live WebSocket ticks and broker canvas quotes inside the transparent Viewfinder without synthetic prices.</li>
@@ -10062,8 +10107,8 @@
         </div>
 
         <!-- 2. TRADE MANAGER (ALADDIN_DP) -->
-        <div class="al-tm-box al-tm-accent-sky" style="padding:9px;display:flex;flex-direction:column;gap:4px;">
-          <strong style="font-size:10.5px;color:#60a5fa;">2. Trade Manager (ALADDIN_DP Engine)</strong>
+        <div class="al-tm-box" style="padding:9px;display:flex;flex-direction:column;gap:4px;">
+          <strong style="font-size:10.5px;color:#38bdf8;">2. Trade Manager (ALADDIN_DP Engine)</strong>
           <ul class="al-rules-list">
             <li><strong>Dynamic Step Matrix (2–30):</strong> Automatically computes optimal next stake from live balance, payout %, wins needed, and reinvest % settings.</li>
             <li><strong>ITM / OTM / ATM Settlement:</strong> Supports Win (ITM), Loss (OTM), and Draw/Refund (ATM) plus full session audit logs &amp; CSV/JSON/PDF exports.</li>
@@ -10073,7 +10118,7 @@
         </div>
 
         <!-- 3. PARADOX STRATEGY MATRIX -->
-        <div class="al-tm-box al-tm-accent-amber" style="padding:9px;display:flex;flex-direction:column;gap:4px;">
+        <div class="al-tm-box" style="padding:9px;display:flex;flex-direction:column;gap:4px;">
           <strong style="font-size:10.5px;color:#fbbf24;">3. Paradox Strategy (111 / 222 / 333 / 444)</strong>
           <ul class="al-rules-list">
             <li><strong>111 Safe Mode (10×1 · 10 Trades):</strong> 10 phases × 1 trade per phase with <strong>30% Vault Profit Lock</strong> after each cleared phase.</li>
@@ -10085,7 +10130,7 @@
         </div>
 
         <!-- 4. STRICT LEGAL DISCLAIMER & TERMS OF USE -->
-        <div class="al-tm-box al-tm-accent-rose" style="padding:9px;display:flex;flex-direction:column;gap:5px;border-color:rgba(244,63,94,0.52);background:linear-gradient(180deg, rgba(60, 12, 26, 0.92) 0%, rgba(16, 10, 18, 0.98) 100%);">
+        <div class="al-tm-box" style="padding:9px;display:flex;flex-direction:column;gap:5px;border-color:rgba(244,63,94,0.48);background:rgba(244,63,94,0.08);">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:5px;flex-wrap:wrap;">
             <strong style="font-size:10.5px;color:#fda4af;">⚠️ Terms, Conditions &amp; Zero-Liability Notice</strong>
             <span class="al-tag-sq" style="color:#fb7185;border-color:rgba(244,63,94,0.5);">MANDATORY T&amp;C</span>
@@ -10101,7 +10146,7 @@
 
     const sharedPermanentFooter = `
         <!-- PERMANENT TOOLS-ONLY BRAND FOOTER -->
-        <div class="al-tm-box al-tools-footer" style="padding:9px 10px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;border-color:rgba(56,189,248,0.26);background:linear-gradient(180deg, rgba(16, 24, 42, 0.95) 0%, rgba(8, 12, 22, 0.99) 100%);">
+        <div class="al-tm-box al-tools-footer" style="padding:9px 10px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;border-color:#1e273a;background:#0f141f;">
           <div style="font-size:10.5px;font-weight:900;color:#f8fafc;letter-spacing:0.3px;">AladdinGenie Version ${ALADDIN_VERSION}</div>
           <div style="display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px 7px;line-height:1.35;">
             <a href="https://www.aladdin.org.in" target="_blank" rel="noopener noreferrer" style="font-size:10px;font-weight:800;color:#38bdf8;text-decoration:underline;cursor:pointer;">www.Aladdin.Org.in</a>
@@ -10240,13 +10285,12 @@
     const topBar = `
       <div class="al-tm-card-head">
         <div style="display:flex;align-items:center;gap:6px;min-width:0;">
-          <div class="al-tm-brand-badge">${AL_SVG.lamp}</div>
           <span style="font-size:10.5px;font-weight:800;letter-spacing:0.4px;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Trade Manager</span>
         </div>
         <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
           <span class="al-tag-sq" style="background:rgba(56,189,248,0.1);color:#7dd3fc;border-color:rgba(56,189,248,0.28);" title="Session Counter &amp; Daily Goal">S#${tmState.sessionCounter} · ${dailyGoals.todayDoneCount}/${dailyGoals.sessionsRequired}</span>
           <button data-tm-act="toggleSync" class="al-tag-sq" style="cursor:pointer;${tmState.autoSyncPO ? 'background:rgba(16,185,129,0.12);color:#34d399;border-color:rgba(16,185,129,0.36);' : 'background:rgba(255,255,255,0.04);color:#94a3b8;border-color:rgba(255,255,255,0.12);'}" title="Auto-sync PO Balance, Payout &amp; Asset">PO ${tmState.autoSyncPO ? 'SYNC' : 'MAN'}</button>
-          <span class="al-tag-sq" style="${poAccountType === 'REAL' ? 'background:rgba(16,185,129,0.14);color:#34d399;border-color:rgba(16,185,129,0.55);' : 'background:rgba(245,158,11,0.14);color:#fbbf24;border-color:rgba(245,158,11,0.5);'}">${poAccountType}</span>
+          <span class="al-tag-sq" style="${poAccountType === 'REAL' ? 'background:rgba(16,185,129,0.14);color:#34d399;border-color:rgba(16,185,129,0.5);' : 'background:rgba(245,158,11,0.14);color:#fbbf24;border-color:rgba(245,158,11,0.5);'}">${poAccountType}</span>
         </div>
       </div>
 
@@ -10254,12 +10298,12 @@
         ${[
           { id: 'trade', label: 'Trade', icon: AL_SVG.trendUp, accent: '#38bdf8' },
           { id: 'goals', label: 'Goals', icon: AL_SVG.target, accent: '#f59e0b' },
-          { id: 'settings', label: 'Settings', icon: AL_SVG.settings, accent: '#818cf8' },
+          { id: 'settings', label: 'Settings', icon: AL_SVG.settings, accent: '#38bdf8' },
           { id: 'session_log', label: 'Log', icon: AL_SVG.fileText, fsOnly: true, accent: '#fbbf24' },
           { id: 'calendar', label: 'P&L', icon: AL_SVG.calendar, fsOnly: true, accent: '#34d399' },
-          { id: 'schedule', label: 'Schedule', icon: AL_SVG.sliders, accent: '#c084fc' },
-          { id: 'matrix', label: 'Matrix', icon: AL_SVG.layers, accent: '#22d3ee' },
-          { id: 'tools', label: 'Tools', icon: AL_SVG.wrench, accent: '#fb7185' }
+          { id: 'schedule', label: 'Schedule', icon: AL_SVG.sliders, accent: '#fbbf24' },
+          { id: 'matrix', label: 'Matrix', icon: AL_SVG.layers, accent: '#38bdf8' },
+          { id: 'tools', label: 'Tools', icon: AL_SVG.wrench, accent: '#cbd5e1' }
         ].map(t => `<button data-tm-sub="${t.id}" class="al-tm-subtab ${t.fsOnly ? 'al-fs-only' : ''} ${tmState.activeSubTab === t.id ? 'active' : ''}" style="${tmState.activeSubTab === t.id ? `color:${t.accent};border-color:${t.accent}55;background:${t.accent}18;` : ''}">${t.icon}<span>${t.label}</span></button>`).join('')}
       </div>
     `;
@@ -10274,8 +10318,8 @@
             <strong style="color:#34d399;">${goalsStats.ptOn ? maskMoney(goalsStats.ptAmt) : `-${goalsStats.slPct}% SL`}</strong>
           </span>
         </div>
-        <div style="height:4px;background:rgba(15,23,42,0.9);border-radius:3px;overflow:hidden;border:1px solid rgba(148,163,184,0.16);">
-          <div style="height:100%;width:${goalsStats.progressPct.toFixed(1)}%;background:${(goalsStats.madeSoFar || 0) >= 0 ? 'linear-gradient(90deg, #10b981, #34d399)' : 'linear-gradient(90deg, #e11d48, #fb7185)'};transition:width 0.3s ease;"></div>
+        <div style="height:4px;background:#0a0e16;border-radius:999px;overflow:hidden;border:1px solid #1e273a;">
+          <div style="height:100%;width:${goalsStats.progressPct.toFixed(1)}%;background:${(goalsStats.madeSoFar || 0) >= 0 ? '#10b981' : '#f43f5e'};transition:width 0.3s ease;"></div>
         </div>
       </div>
     ` : '';
@@ -10452,7 +10496,7 @@
               { id: 'PARADOX', label: 'Paradox' }
             ].map(e => `<button data-tm-eng="${e.id}" class="al-tm-seg-btn ${tmState.engineMode === e.id ? 'active' : ''}">${e.label}</button>`).join('')}
           </div>
-          <button data-tm-act="toggleAutoStake" class="al-micro-btn" style="flex-shrink:0;border-radius:3px;${autoApplyStake ? 'background:linear-gradient(180deg, rgba(16,185,129,0.28), rgba(6,78,59,0.5));border-color:rgba(16,185,129,0.6);color:#34d399;' : ''}">Auto: ${autoApplyStake ? 'ON' : 'OFF'}</button>
+          <button data-tm-act="toggleAutoStake" class="al-micro-btn" style="flex-shrink:0;border-radius:6px;${autoApplyStake ? 'background:rgba(16,185,129,0.16);border-color:rgba(16,185,129,0.5);color:#34d399;' : ''}">Auto: ${autoApplyStake ? 'ON' : 'OFF'}</button>
         </div>
 
         ${pxCooldownActive ? `
@@ -10469,7 +10513,6 @@
         ` : ''}
 
         <div class="al-tm-stake-hero">
-          <div class="al-tm-prism-line"></div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
             <div style="min-width:0;">
               <div style="display:flex;align-items:center;gap:5px;">
@@ -10483,8 +10526,8 @@
               </div>
             </div>
             <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
-              <button data-tm-act="applyNextToPO" class="al-micro-btn" style="background:linear-gradient(180deg, rgba(14,165,233,0.34), rgba(2,132,199,0.42));border-color:rgba(56,189,248,0.6);color:#e0f2fe;height:26px;padding:0 10px;border-radius:3px;font-weight:800;" title="Push stake into Pocket Option">→ PO</button>
-              <button data-tm-act="copyStake" class="al-micro-btn" style="height:26px;padding:0 8px;border-radius:3px;display:inline-flex;align-items:center;gap:3px;" title="Copy stake to clipboard">${tmCopyFeedback ? AL_SVG.check : AL_SVG.copy}</button>
+              <button data-tm-act="applyNextToPO" class="al-micro-btn" style="background:rgba(56,189,248,0.16);border-color:rgba(56,189,248,0.5);color:#7dd3fc;height:26px;padding:0 10px;border-radius:6px;font-weight:800;" title="Push stake into Pocket Option">→ PO</button>
+              <button data-tm-act="copyStake" class="al-micro-btn" style="height:26px;padding:0 8px;border-radius:6px;display:inline-flex;align-items:center;gap:3px;" title="Copy stake to clipboard">${tmCopyFeedback ? AL_SVG.check : AL_SVG.copy}</button>
             </div>
           </div>
           <div style="margin-top:6px;display:flex;align-items:center;max-width:100%;overflow:hidden;">${stageBadge}</div>
@@ -10494,15 +10537,15 @@
 
         <div class="al-tm-kpi6">
           <div class="al-tm-kpi6-row">
-            <div class="al-tm-accent-sky"><span class="al-tm-lbl" style="color:#7dd3fc;">BALANCE</span><strong id="al-tm-live-bal" style="font-size:12.5px;color:#f8fafc;">${maskMoney(tmState.currentBalance)}</strong></div>
+            <div><span class="al-tm-lbl" style="color:#7dd3fc;">BALANCE</span><strong id="al-tm-live-bal" style="font-size:12.5px;color:#f8fafc;">${maskMoney(tmState.currentBalance)}</strong></div>
             ${isHeroProfit
-              ? `<div class="al-tm-accent-emerald"><span class="al-tm-lbl" style="color:#6ee7b7;">NEXT STAKE</span><strong style="font-size:12.5px;color:#ffffff;">${sym}${nextStake.toFixed(2)}</strong></div>`
-              : `<div class="al-tm-accent-emerald"><span class="al-tm-lbl" style="color:#6ee7b7;">${isPx ? (pxCtx.isPhaseComplete ? `PHASE END (+${sym}${planMetrics.targetProfit.toFixed(2)})` : `STEP ${pxCtx.stepIdx + 1} PROFIT`) : `TARGET (+${planMetrics.accountGainPercent.toFixed(1)}%)`}</span><strong style="font-size:12.5px;color:#34d399;">${isPx ? (pxCtx.isPhaseComplete ? maskMoney(pxCtx.phaseTargetVal) : `+${sym}${(pxCtx.nextStake * (chState.payoutRate || 0.92)).toFixed(2)}`) : maskMoney(planMetrics.capitalGoal)}</strong></div>`
+              ? `<div><span class="al-tm-lbl" style="color:#6ee7b7;">NEXT STAKE</span><strong style="font-size:12.5px;color:#ffffff;">${sym}${nextStake.toFixed(2)}</strong></div>`
+              : `<div><span class="al-tm-lbl" style="color:#6ee7b7;">${isPx ? (pxCtx.isPhaseComplete ? `PHASE END (+${sym}${planMetrics.targetProfit.toFixed(2)})` : `STEP ${pxCtx.stepIdx + 1} PROFIT`) : `TARGET (+${planMetrics.accountGainPercent.toFixed(1)}%)`}</span><strong style="font-size:12.5px;color:#34d399;">${isPx ? (pxCtx.isPhaseComplete ? maskMoney(pxCtx.phaseTargetVal) : `+${sym}${(pxCtx.nextStake * (chState.payoutRate || 0.92)).toFixed(2)}`) : maskMoney(planMetrics.capitalGoal)}</strong></div>`
             }
           </div>
           <div class="al-tm-kpi6-row">
-            <div class="${currentPL >= 0 ? 'al-tm-accent-emerald' : 'al-tm-accent-rose'}"><span class="al-tm-lbl" style="color:${currentPL >= 0 ? '#6ee7b7' : '#fda4af'};">P/L</span><strong style="font-size:12.5px;color:${currentPL >= 0 ? '#34d399' : '#fb7185'};">${currentPL >= 0 ? `+${sym}${currentPL.toFixed(2)}` : `-${sym}${Math.abs(currentPL).toFixed(2)}`}</strong></div>
-            <div class="al-tm-accent-violet"><span class="al-tm-lbl" style="color:#c084fc;">${isPx ? `STEP (${pxCtx.plan.title})` : `WINS / LEFT`}</span><strong style="font-size:12.5px;color:#f8fafc;">${isPx ? `${pxCtx.doneInPhase}/${pxCtx.totalSteps} · P${pxCtx.pIdx + 1}/${pxCtx.plan.phases.length}` : `${winsCount}/${tmState.winsNeeded}W · ${tradesRemaining}T`}</strong></div>
+            <div><span class="al-tm-lbl" style="color:${currentPL >= 0 ? '#6ee7b7' : '#fda4af'};">P/L</span><strong style="font-size:12.5px;color:${currentPL >= 0 ? '#34d399' : '#fb7185'};">${currentPL >= 0 ? `+${sym}${currentPL.toFixed(2)}` : `-${sym}${Math.abs(currentPL).toFixed(2)}`}</strong></div>
+            <div><span class="al-tm-lbl" style="color:#7dd3fc;">${isPx ? `STEP (${pxCtx.plan.title})` : `WINS / LEFT`}</span><strong style="font-size:12.5px;color:#f8fafc;">${isPx ? `${pxCtx.doneInPhase}/${pxCtx.totalSteps} · P${pxCtx.pIdx + 1}/${pxCtx.plan.phases.length}` : `${winsCount}/${tmState.winsNeeded}W · ${tradesRemaining}T`}</strong></div>
           </div>
           <div class="al-tm-kpi6-row">
             <div class="al-tm-accent-cyan">
@@ -10541,11 +10584,10 @@
       const gc = tmState.goalsConfig || { profitTargetAmount: 100, profitTargetOn: false, stopLossPercent: 20, stopLossOn: false };
       bodyHtml = `
         <div class="al-tm-hero-card" style="display:flex;flex-direction:column;gap:8px;">
-          <div class="al-tm-prism-line"></div>
           <div class="al-tm-grid2" style="gap:7px;">
-            <div class="al-tm-tile al-tm-accent-amber" style="display:flex;flex-direction:column;gap:5px;">
+            <div class="al-tm-tile" style="display:flex;flex-direction:column;gap:5px;">
               <span class="al-tm-lbl" style="color:#fbbf24;">PROFIT TARGET</span>
-              <div style="display:flex;align-items:center;gap:4px;background:rgba(4,7,14,0.75);border:1px solid rgba(148,163,184,0.22);border-radius:3px;padding:3px 6px;">
+              <div style="display:flex;align-items:center;gap:4px;background:#0a0e16;border:1px solid #1e273a;border-radius:6px;padding:3px 6px;">
                 <span style="font-size:11px;font-weight:800;color:#94a3b8;">${sym}</span>
                 <input type="number" min="1" step="5" id="al-tm-goal-pt" value="${gc.profitTargetAmount}" style="width:100%;background:transparent;border:none;color:#f8fafc;font-size:12px;font-weight:800;outline:none;font-variant-numeric:tabular-nums;" />
               </div>
@@ -10554,9 +10596,9 @@
                 <strong style="font-size:10px;color:${goalsStats.ptOn ? '#fbbf24' : '#94a3b8'};">${goalsStats.ptOn ? 'On' : 'Off'}</strong>
               </button>
             </div>
-            <div class="al-tm-tile al-tm-accent-rose" style="display:flex;flex-direction:column;gap:5px;">
+            <div class="al-tm-tile" style="display:flex;flex-direction:column;gap:5px;">
               <span class="al-tm-lbl" style="color:#fda4af;">STOP LOSS</span>
-              <div style="display:flex;align-items:center;gap:4px;background:rgba(4,7,14,0.75);border:1px solid rgba(148,163,184,0.22);border-radius:3px;padding:3px 6px;">
+              <div style="display:flex;align-items:center;gap:4px;background:#0a0e16;border:1px solid #1e273a;border-radius:6px;padding:3px 6px;">
                 <input type="number" min="1" max="95" step="1" id="al-tm-goal-sl" value="${gc.stopLossPercent}" style="width:100%;background:transparent;border:none;color:#f8fafc;font-size:12px;font-weight:800;outline:none;font-variant-numeric:tabular-nums;" />
                 <span style="font-size:11px;font-weight:800;color:#94a3b8;">%</span>
               </div>
@@ -10588,29 +10630,29 @@
                 <span class="al-tm-lbl" style="color:#94a3b8;">PROGRESS</span>
                 <strong style="color:#34d399;font-size:10.5px;">${goalsStats.progressPct.toFixed(1)}%</strong>
               </div>
-              <div style="height:6px;background:rgba(15,23,42,0.95);border-radius:4px;overflow:hidden;border:1px solid rgba(148,163,184,0.16);">
-                <div style="height:100%;width:${goalsStats.progressPct.toFixed(1)}%;background:linear-gradient(90deg, #10b981, #2dd4bf);transition:width 0.3s ease;"></div>
+              <div style="height:6px;background:#0a0e16;border-radius:999px;overflow:hidden;border:1px solid #1e273a;">
+                <div style="height:100%;width:${goalsStats.progressPct.toFixed(1)}%;background:#10b981;transition:width 0.3s ease;"></div>
               </div>
             </div>
           ` : ''}
 
           ${goalsStats.isProfitGoalHit ? `
-            <div style="background:rgba(6,78,59,0.35);border:1px solid rgba(16,185,129,0.55);border-radius:4px;padding:8px 9px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10px;color:#a7f3d0;">
+            <div style="background:rgba(6,78,59,0.35);border:1px solid rgba(16,185,129,0.55);border-radius:6px;padding:8px 9px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10px;color:#a7f3d0;">
               <span><strong>Target Hit!</strong> Made +${maskMoney(goalsStats.madeSoFar || 0)} from ${maskMoney(goalsStats.startedFrom)}.</span>
               <button data-tm-act="restartGoalRun" class="al-micro-btn" style="background:#10b981;border-color:#34d399;color:#04120c;font-weight:900;flex-shrink:0;">New Run</button>
             </div>
           ` : goalsStats.isGoalStopLossHit ? `
-            <div style="background:rgba(136,19,55,0.35);border:1px solid rgba(244,63,94,0.55);border-radius:4px;padding:8px 9px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10px;color:#fecdd3;">
+            <div style="background:rgba(136,19,55,0.35);border:1px solid rgba(244,63,94,0.55);border-radius:6px;padding:8px 9px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10px;color:#fecdd3;">
               <span><strong>Stop Loss Triggered</strong> at ${maskMoney(goalsStats.stopLossAt || 0)}. Switch off to reset.</span>
               <button data-tm-act="resetGoalRun" class="al-micro-btn" style="background:#f43f5e;border-color:#fb7185;color:#fff;font-weight:900;flex-shrink:0;">Stop Run</button>
             </div>
           ` : goalsStats.runActive ? `
-            <div style="background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.4);border-radius:4px;padding:7px 9px;font-size:10px;line-height:1.4;color:#fde68a;">
+            <div style="background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.4);border-radius:6px;padding:7px 9px;font-size:10px;line-height:1.4;color:#fde68a;">
               Running from <strong>${maskMoney(goalsStats.startedFrom)}</strong>.${!goalsStats.slOn ? ' No stop loss on this run.' : ` Stop loss at <strong>${maskMoney(goalsStats.stopLossAt)}</strong>.`} Switch both off to stop and clear it.
             </div>
             <button data-tm-act="resetGoalRun" class="al-tm-btn-sec" style="color:#fda4af;border-color:rgba(244,63,94,0.38);">Stop &amp; Clear Goal Run</button>
           ` : `
-            <div style="background:rgba(15,23,42,0.75);border:1px solid rgba(148,163,184,0.22);border-radius:4px;padding:8px 9px;font-size:10px;line-height:1.45;color:#94a3b8;">
+            <div style="background:#10141e;border:1px solid #1b2233;border-radius:6px;padding:8px 9px;font-size:10px;line-height:1.45;color:#94a3b8;">
               Switch on a profit target, a stop loss, or both. The run starts from your balance the moment you do.
             </div>
           `}
@@ -10621,19 +10663,18 @@
       bodyHtml = `
         ${goalStripHtml}
         <div class="al-tm-hero-card" style="display:flex;flex-direction:column;gap:7px;">
-          <div class="al-tm-prism-line"></div>
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
             <div style="min-width:0;">
               <span class="al-tm-lbl" style="color:#7dd3fc;">Session Capital (${curInfo.code})</span>
               <strong style="font-size:16px;font-weight:900;color:#f8fafc;display:block;letter-spacing:-0.3px;">${maskMoney(tmState.balance)}</strong>
             </div>
             <div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px;">
-              <button data-tm-act="pullPOBal" class="al-micro-btn" style="background:linear-gradient(180deg, rgba(16,185,129,0.24), rgba(6,78,59,0.45));border-color:rgba(16,185,129,0.5);color:#34d399;">PO Sync</button>
-              <button data-tm-act="copyBalance" class="al-micro-btn" style="background:linear-gradient(180deg, rgba(56,189,248,0.22), rgba(14,116,144,0.38));border-color:rgba(56,189,248,0.48);color:#7dd3fc;">Copy</button>
-              <input type="number" step="0.01" id="al-tm-set-bal" value="${tmState.balance}" style="width:78px;height:22px;background:linear-gradient(180deg, #060912 0%, #0d1424 100%);border:1px solid rgba(56,189,248,0.38);border-radius:3px;padding:0 6px;font-size:11px;font-weight:800;text-align:right;color:#34d399;outline:none;font-variant-numeric:tabular-nums;box-shadow:inset 0 2px 4px rgba(0,0,0,0.65);" />
+              <button data-tm-act="pullPOBal" class="al-micro-btn" style="background:rgba(16,185,129,0.16);border-color:rgba(16,185,129,0.45);color:#34d399;">PO Sync</button>
+              <button data-tm-act="copyBalance" class="al-micro-btn" style="background:rgba(56,189,248,0.16);border-color:rgba(56,189,248,0.45);color:#7dd3fc;">Copy</button>
+              <input type="number" step="0.01" id="al-tm-set-bal" value="${tmState.balance}" style="width:78px;height:22px;background:#0a0e16;border:1px solid rgba(56,189,248,0.38);border-radius:6px;padding:0 6px;font-size:11px;font-weight:800;text-align:right;color:#34d399;outline:none;font-variant-numeric:tabular-nums;" />
             </div>
           </div>
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;border-top:1px solid rgba(148,163,184,0.12);padding-top:6px;font-size:9.5px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;border-top:1px solid #1b2233;padding-top:6px;font-size:9.5px;">
             <span style="color:#94a3b8;">Broker Min Capital (${sym}${minTradeUnit.toFixed(2)} min)</span>
             <strong style="color:${capDiff >= 0 ? '#34d399' : '#fbbf24'};font-weight:800;">${isFinite(brokerMinCapital) ? `${sym}${brokerMinCapital.toFixed(2)}` : '—'} ${isFinite(brokerMinCapital) ? (capDiff >= 0 ? '· OK' : '· LOW') : ''}</strong>
           </div>
@@ -10641,7 +10682,7 @@
 
         <div class="al-tm-box" style="padding:8px 9px;display:flex;flex-direction:column;gap:6px;">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;">
-            <span class="al-tm-lbl" style="color:#c084fc;">Matrix Presets (2–30)</span>
+            <span class="al-tm-lbl" style="color:#fbbf24;">Matrix Presets (2–30)</span>
             <span class="al-tag-sq" style="background:rgba(245,158,11,0.14);color:#fbbf24;border-color:rgba(245,158,11,0.36);">${tmState.tradesAllowed}T / ${tmState.winsNeeded}W</span>
           </div>
           <div style="display:flex;align-items:center;gap:4px;overflow-x:auto;white-space:nowrap;padding-bottom:2px;scrollbar-width:none;">
@@ -10679,7 +10720,7 @@
             <input type="number" min="10" max="100" id="al-tm-set-pay" value="${tmState.payoutRate}" class="al-tm-tile-input" />
           </div>
           <div class="al-tm-tile">
-            <span class="al-tm-lbl" style="color:#818cf8;">Currency</span>
+            <span class="al-tm-lbl" style="color:#7dd3fc;">Currency</span>
             <select id="al-tm-set-curr" class="al-tm-select-clean" style="width:100%;margin-top:2px;">
               ${Object.values(CURRENCY_MAP).map(cur => `<option value="${cur.code}" ${curInfo.code === cur.code ? 'selected' : ''}>${cur.symbol} ${cur.code}</option>`).join('')}
             </select>
@@ -10713,7 +10754,7 @@
             <strong class="al-tm-tile-val" style="color:#fb7185;">${maxLossLimit} Losses</strong>
           </div>
           <div class="al-tm-tile">
-            <span class="al-tm-lbl" style="color:#c084fc;">Events (ITM / OTM)</span>
+            <span class="al-tm-lbl" style="color:#7dd3fc;">Events (ITM / OTM)</span>
             <strong class="al-tm-tile-val" style="font-size:11px;color:#e2e8f0;">${eventsWinPct}% / ${eventsLossPct}% (${atmCount}A)</strong>
           </div>
         </div>
@@ -10832,7 +10873,6 @@
     } else if (tmState.activeSubTab === 'session_log') {
       bodyHtml = `
         <div class="al-tm-hero-card">
-          <div class="al-tm-prism-line"></div>
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
             <div>
               <span style="font-size:8.5px;font-weight:800;color:#fbbf24;text-transform:uppercase;letter-spacing:0.4px;display:block;">${new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}</span>
@@ -10852,10 +10892,10 @@
         </div>
 
         <div class="al-tm-grid2" style="gap:5px;">
-          <div class="al-tm-box al-tm-accent-sky" style="padding:7px 9px;"><span class="al-tm-lbl" style="color:#7dd3fc;">Session Win / Loss</span><strong style="font-size:13.5px;color:#f8fafc;">${logStats.totalWon} / ${logStats.totalLost}</strong></div>
-          <div class="al-tm-box al-tm-accent-emerald" style="padding:7px 9px;"><span class="al-tm-lbl" style="color:#6ee7b7;">Win Rate</span><strong style="font-size:13.5px;color:#34d399;">${logStats.winRate}%</strong></div>
-          <div class="al-tm-box al-tm-accent-violet" style="padding:7px 9px;"><span class="al-tm-lbl" style="color:#c084fc;">Counter / Logged</span><strong style="font-size:13.5px;color:#f8fafc;">#${tmState.sessionCounter} / ${logStats.totalSessions}</strong></div>
-          <div class="al-tm-box al-tm-accent-cyan" style="padding:7px 9px;"><span class="al-tm-lbl" style="color:#22d3ee;">Active ITM / OTM / ATM</span><strong style="font-size:13.5px;color:#34d399;">${winsCount} / ${lossesCount} / ${atmCount}</strong></div>
+          <div class="al-tm-box" style="padding:7px 9px;"><span class="al-tm-lbl" style="color:#7dd3fc;">Session Win / Loss</span><strong style="font-size:13.5px;color:#f8fafc;">${logStats.totalWon} / ${logStats.totalLost}</strong></div>
+          <div class="al-tm-box" style="padding:7px 9px;"><span class="al-tm-lbl" style="color:#6ee7b7;">Win Rate</span><strong style="font-size:13.5px;color:#34d399;">${logStats.winRate}%</strong></div>
+          <div class="al-tm-box" style="padding:7px 9px;"><span class="al-tm-lbl" style="color:#fbbf24;">Counter / Logged</span><strong style="font-size:13.5px;color:#f8fafc;">#${tmState.sessionCounter} / ${logStats.totalSessions}</strong></div>
+          <div class="al-tm-box" style="padding:7px 9px;"><span class="al-tm-lbl" style="color:#38bdf8;">Active ITM / OTM / ATM</span><strong style="font-size:13.5px;color:#34d399;">${winsCount} / ${lossesCount} / ${atmCount}</strong></div>
         </div>
 
         <div class="al-tm-box" style="padding:8px 9px;display:flex;flex-direction:column;gap:6px;">
@@ -10918,7 +10958,6 @@
 
       bodyHtml = `
         <div class="al-tm-hero-card" style="display:flex;flex-direction:column;gap:8px;">
-          <div class="al-tm-prism-line"></div>
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:5px;">
             <strong style="font-size:12.5px;color:#f8fafc;">P&amp;L Calendar</strong>
             <div class="al-tm-seg" style="flex:0 0 auto;width:auto;gap:4px;padding:2px 4px;">
@@ -10952,7 +10991,7 @@
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:5px;">
             <div style="min-width:0;">
               <div style="font-size:10.5px;font-weight:800;color:#f8fafc;">30-Step Schedule &amp; Ledger</div>
-              <div style="font-size:9px;color:#94a3b8;">${isLive ? 'Live Ledger (ITM / OTM / ATM)' : isDP ? 'Aladdin DP Simulation' : 'Step Recovery'} · <strong style="color:#c084fc;">${tmState.tradesAllowed}T / ${tmState.winsNeeded}W</strong></div>
+              <div style="font-size:9px;color:#94a3b8;">${isLive ? 'Live Ledger (ITM / OTM / ATM)' : isDP ? 'Aladdin DP Simulation' : 'Step Recovery'} · <strong style="color:#fbbf24;">${tmState.tradesAllowed}T / ${tmState.winsNeeded}W</strong></div>
             </div>
             <div class="al-tm-seg" style="flex:1 1 180px;">
               <button data-tm-sched="LIVE_LEDGER" class="al-tm-seg-btn ${isLive ? 'active' : ''}">Live Ledger</button>
@@ -11072,8 +11111,7 @@
 
     const isNegativeModal = tmState.lastEndReason === 'STOP_LOSS' || tmState.lastEndReason === 'MAX_LOSS' || (tmState.lastCompletedProfit < 0 && tmState.lastEndReason !== 'TARGET');
     const completeBanner = tmState.showCompleteModal ? `
-      <div class="al-tm-hero-card" style="padding:11px;border-color:${isNegativeModal ? 'rgba(244,63,94,0.65)' : 'rgba(16,185,129,0.65)'};background:${isNegativeModal ? 'rgba(136,19,55,0.28)' : 'rgba(6,78,59,0.26)'};text-align:center;display:flex;flex-direction:column;gap:7px;">
-        <div class="al-tm-prism-line"></div>
+      <div class="al-tm-hero-card" style="padding:11px;border-color:${isNegativeModal ? 'rgba(244,63,94,0.65)' : 'rgba(16,185,129,0.65)'};background:${isNegativeModal ? 'rgba(244,63,94,0.14)' : 'rgba(16,185,129,0.14)'};text-align:center;display:flex;flex-direction:column;gap:7px;">
         <span style="font-size:9.5px;font-weight:800;color:${isNegativeModal ? '#fda4af' : '#6ee7b7'};letter-spacing:0.9px;text-transform:uppercase;">${tmState.lastEndReason === 'STOP_LOSS' ? (c.isParadoxEngine ? 'Paradox OTM · Step 1 Reset' : `Stop Loss Hit (-${stopLossPct}%)`) : tmState.lastEndReason === 'MAX_LOSS' ? `Max Loss Limit Hit (${maxLossLimit}L)` : tmState.lastCompletedProfit >= 0 ? (c.isParadoxEngine ? `Paradox ${c.paradoxCtx.mode} Phase Secured` : 'Target Reached · Session End') : 'Session End · Result'}</span>
         <div style="font-size:23px;font-weight:900;color:${tmState.lastCompletedProfit >= 0 ? '#34d399' : '#fb7185'};letter-spacing:-0.4px;">${tmState.lastCompletedProfit >= 0 ? `+${sym}${tmState.lastCompletedProfit.toFixed(2)}` : `-${sym}${Math.abs(tmState.lastCompletedProfit).toFixed(2)}`}</div>
         <div style="display:flex;flex-wrap:wrap;gap:5px;justify-content:center;">
@@ -11152,10 +11190,10 @@
     }
 
     const journalFormHtml = chState.showJournalForm ? `
-      <div class="al-tm-box" style="padding:8px;display:flex;flex-direction:column;gap:6px;border-color:rgba(217,119,6,0.42);">
+      <div class="al-tm-box" style="padding:8px;display:flex;flex-direction:column;gap:6px;border-color:rgba(245,158,11,0.38);">
         <div class="al-tm-grid2" style="gap:4px;">
-          <button data-j-res="Success" class="al-mode-btn" style="${chState.draftJournal.result === 'Success' ? 'background:linear-gradient(180deg, rgba(16,185,129,0.42), rgba(6,78,59,0.68));color:#ecfdf5;border-color:rgba(52,211,153,0.65);' : ''}">Success</button>
-          <button data-j-res="Fail" class="al-mode-btn" style="${chState.draftJournal.result === 'Fail' ? 'background:linear-gradient(180deg, rgba(244,63,94,0.42), rgba(136,19,55,0.68));color:#fff1f2;border-color:rgba(251,113,133,0.65);' : ''}">Fail</button>
+          <button data-j-res="Success" class="al-mode-btn" style="${chState.draftJournal.result === 'Success' ? 'background:rgba(16,185,129,0.2);color:#6ee7b7;border-color:rgba(52,211,153,0.55);' : ''}">Success</button>
+          <button data-j-res="Fail" class="al-mode-btn" style="${chState.draftJournal.result === 'Fail' ? 'background:rgba(244,63,94,0.2);color:#fda4af;border-color:rgba(251,113,133,0.55);' : ''}">Fail</button>
         </div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(60px, 1fr));gap:3px;">
           ${['Trending', 'Ranging', 'Volatile', 'Slow'].map(mc => `<button data-j-mkt="${mc}" class="al-nk-chip ${chState.draftJournal.marketCondition === mc ? 'active' : ''}">${mc}</button>`).join('')}
@@ -11169,7 +11207,7 @@
             ${[1, 2, 3, 4, 5].map(r => `<button data-j-rate="${r}" style="background:transparent;border:none;cursor:pointer;font-size:14px;color:${r <= chState.draftJournal.rating ? '#fbbf24' : '#334155'};">★</button>`).join('')}
           </div>
         </div>
-        <textarea id="al-j-notes" rows="2" placeholder="Detail your setups, mistakes, and tactical wins..." style="width:100%;background:linear-gradient(180deg, #060912, #0c1220);border:1px solid rgba(148,163,184,0.22);border-radius:3px;color:#e2e8f0;font-size:10.5px;padding:6px;outline:none;resize:vertical;box-sizing:border-box;box-shadow:inset 0 2px 4px rgba(0,0,0,0.65);">${escHtml(chState.draftJournal.notes)}</textarea>
+        <textarea id="al-j-notes" rows="2" placeholder="Detail your setups, mistakes, and tactical wins..." style="width:100%;background:#0a0e16;border:1px solid #1e273a;border-radius:6px;color:#e2e8f0;font-size:10.5px;padding:6px;outline:none;resize:vertical;box-sizing:border-box;">${escHtml(chState.draftJournal.notes)}</textarea>
         <div class="al-tm-grid2" style="gap:5px;">
           <button data-ch-act="cancelJournal" class="al-tm-btn-sec">Cancel</button>
           <button data-ch-act="saveJournal" class="al-tm-cta-amber" style="padding:6px;">Commit Journal</button>
@@ -11191,11 +11229,11 @@
         <div style="display:flex;align-items:center;gap:5px;min-width:0;">
           <strong style="font-size:12px;color:#fff;white-space:nowrap;">⚡ Paradox Strategy</strong>
           <span class="al-tag-sq" style="${poAccountType === 'REAL' ? 'background:rgba(16,185,129,0.14);color:#34d399;border-color:rgba(16,185,129,0.5);' : 'background:rgba(245,158,11,0.14);color:#fbbf24;border-color:rgba(245,158,11,0.45);'}">${poAccountType}</span>
-          ${isParadoxLiveInTM ? `<span class="al-tag-sq" style="background:rgba(99,102,241,0.22);color:#c7d2fe;border-color:rgba(129,140,248,0.55);">TM LIVE</span>` : ''}
+          ${isParadoxLiveInTM ? `<span class="al-tag-sq" style="background:rgba(56,189,248,0.16);color:#7dd3fc;border-color:rgba(56,189,248,0.45);">TM LIVE</span>` : ''}
         </div>
         <div style="display:flex;align-items:center;gap:4px;">
           <span style="font-size:9px;color:#94a3b8;font-weight:700;">Pay</span>
-          <input type="number" id="al-ch-payout" min="10" max="100" value="${payPct}" style="width:40px;background:linear-gradient(180deg,#060912,#0d1424);border:1px solid ${isLowPayout ? 'rgba(244,63,94,0.65)' : 'rgba(148,163,184,0.24)'};border-radius:3px;color:${isLowPayout ? '#fb7185' : '#34d399'};font-family:monospace;font-weight:800;font-size:11px;padding:2px 4px;text-align:center;box-shadow:inset 0 2px 4px rgba(0,0,0,0.65);" />
+          <input type="number" id="al-ch-payout" min="10" max="100" value="${payPct}" style="width:40px;background:#0a0e16;border:1px solid ${isLowPayout ? 'rgba(244,63,94,0.65)' : '#1e273a'};border-radius:6px;color:${isLowPayout ? '#fb7185' : '#34d399'};font-family:monospace;font-weight:800;font-size:11px;padding:2px 4px;text-align:center;" />
           <span style="font-size:10px;color:#64748b;">%</span>
           <button data-ch-act="syncPayoutPO" class="al-micro-btn" style="${!chState.payoutManual ? 'color:#34d399;border-color:rgba(16,185,129,0.45);' : 'color:#fbbf24;border-color:rgba(245,158,11,0.45);'}" title="Sync Live PO Payout">${chState.payoutManual ? 'MAN' : 'PO'}</button>
         </div>
@@ -11208,7 +11246,7 @@
       ` : ''}
 
       ${(isCooldownRunning && chState.cooldownShield) ? `
-        <div class="al-tm-box" style="padding:6px 8px;border-color:rgba(244,63,94,0.55);background:linear-gradient(180deg, rgba(136,19,55,0.32), rgba(15,23,42,0.92));display:flex;justify-content:space-between;align-items:center;gap:6px;">
+        <div class="al-tm-box" style="padding:6px 8px;border-color:rgba(244,63,94,0.5);background:rgba(244,63,94,0.12);display:flex;justify-content:space-between;align-items:center;gap:6px;">
           <div style="font-size:9.5px;font-weight:800;color:#fecdd3;">🛡️ COOLDOWN SHIELD · <strong data-px-cooldown-disp="1" style="font-family:monospace;color:#fff;font-size:11px;">${formatMMSS(chState.timerLeft)}</strong></div>
           <button data-ch-act="stopTimer" class="al-micro-btn" style="color:#fda4af;border-color:rgba(244,63,94,0.45);">Clear Timer</button>
         </div>
@@ -11218,7 +11256,7 @@
       <div style="display:grid;grid-template-columns:repeat(4, minmax(0, 1fr));gap:4px;">
         ${modeMeta.map(m => {
           const isAct = chState.activeMode === m.id;
-          return `<button data-ch-mode="${m.id}" class="al-mode-btn ${isAct ? 'active' : ''}" style="padding:0 4px;${isAct ? 'background:linear-gradient(180deg, #6366f1 0%, #4338ca 100%);border-color:rgba(129,140,248,0.8);color:#fff;box-shadow:0 2px 0 #1e1b4b, 0 4px 8px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.28);' : ''}">${m.label} <span style="font-size:7.5px;opacity:0.8;margin-left:2px;">(${m.sub})</span></button>`;
+          return `<button data-ch-mode="${m.id}" class="al-mode-btn ${isAct ? 'active' : ''}" style="padding:0 4px;${isAct ? 'background:rgba(56,189,248,0.18);border-color:#38bdf8;color:#7dd3fc;' : ''}">${m.label} <span style="font-size:7.5px;opacity:0.8;margin-left:2px;">(${m.sub})</span></button>`;
         }).join('')}
       </div>
 
@@ -11235,17 +11273,17 @@
         <div class="al-tm-box" style="padding:7px 8px;border-color:rgba(245,158,11,0.5);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
           <div style="display:flex;align-items:center;gap:5px;min-width:0;">
             <span style="font-size:9.5px;font-weight:800;color:#fbbf24;">Start Seed (${sym})</span>
-            <input type="number" step="0.01" min="1" id="al-px-custom-seed" value="${chState.customSeeds[chState.activeMode] || activePlan.phases[0].start}" style="width:74px;height:24px;background:#060912;border:1px solid rgba(245,158,11,0.5);border-radius:3px;color:#fff;font-family:monospace;font-weight:800;font-size:11px;padding:0 6px;outline:none;" />
+            <input type="number" step="0.01" min="1" id="al-px-custom-seed" value="${chState.customSeeds[chState.activeMode] || activePlan.phases[0].start}" style="width:74px;height:24px;background:#0a0e16;border:1px solid rgba(245,158,11,0.5);border-radius:6px;color:#fff;font-family:monospace;font-weight:800;font-size:11px;padding:0 6px;outline:none;" />
           </div>
           <div style="display:flex;gap:4px;">
-            <button data-ch-act="applyCustomSeed" class="al-micro-btn" style="background:linear-gradient(180deg, #f59e0b, #d97706);border-color:rgba(253,224,71,0.65);color:#090d16;font-weight:900;">Apply ${chState.activeMode}</button>
+            <button data-ch-act="applyCustomSeed" class="al-micro-btn" style="background:#f59e0b;border-color:#fbbf24;color:#090d16;font-weight:900;">Apply ${chState.activeMode}</button>
             ${chState.customSeeds[chState.activeMode] ? `<button data-ch-act="clearCustomSeed" class="al-micro-btn" style="color:#cbd5e1;">↺ Auto</button>` : ''}
           </div>
         </div>
       ` : ''}
 
       ${chState.activeMode === '111' ? `
-        <div class="al-tm-box" style="padding:7px 8px;border-color:rgba(16,185,129,0.42);background:linear-gradient(180deg, rgba(6,78,59,0.22), rgba(13,19,32,0.95));display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+        <div class="al-tm-box" style="padding:7px 8px;border-color:rgba(16,185,129,0.42);background:rgba(16,185,129,0.12);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
           <div>
             <span class="al-tm-lbl" style="color:#6ee7b7;">111 SNIPER PROGRESS (30% PROFIT VAULT LOCK)</span>
             <strong style="font-size:11.5px;color:#fff;font-family:monospace;">${chState.daily111Done} / ${chState.daily111Target} Shots Today · <span style="color:#34d399;">+${sym}${chState.daily111Profit.toFixed(2)}</span></strong>
@@ -11253,7 +11291,7 @@
           <div style="display:flex;align-items:center;gap:4px;">
             <button data-ch-act="dailyTargetDec" class="al-micro-btn" style="width:20px;padding:0;">−</button>
             <button data-ch-act="dailyTargetInc" class="al-micro-btn" style="width:20px;padding:0;">+</button>
-            <button data-ch-act="next111Shot" class="al-micro-btn" style="background:linear-gradient(180deg, rgba(16,185,129,0.34), rgba(6,78,59,0.6));border-color:rgba(52,211,153,0.65);color:#ecfdf5;">Push Next →</button>
+            <button data-ch-act="next111Shot" class="al-micro-btn" style="background:rgba(16,185,129,0.18);border-color:rgba(52,211,153,0.55);color:#6ee7b7;">Push Next →</button>
           </div>
         </div>
       ` : ''}
@@ -11262,8 +11300,8 @@
       <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(66px, 1fr));gap:4px;">
         <div class="al-tm-box" style="padding:5px;border-color:rgba(245,158,11,0.32);"><span class="al-tm-lbl" style="color:#fbbf24;">AT RISK</span><strong style="font-size:10.5px;font-family:monospace;color:#fde68a;">${sym}${atRiskSeed.toFixed(2)}</strong></div>
         <div class="al-tm-box" style="padding:5px;border-color:rgba(16,185,129,0.3);"><span class="al-tm-lbl" style="color:#34d399;">PROFIT</span><strong style="font-size:10.5px;font-family:monospace;color:#34d399;">${sym}${st.totalProfit.toFixed(2)}</strong></div>
-        <div class="al-tm-box" style="padding:5px;border-color:rgba(6,182,212,0.3);"><span class="al-tm-lbl" style="color:#22d3ee;">VAULTED</span><strong style="font-size:10.5px;font-family:monospace;color:#22d3ee;">${sym}${totalVaultCombined.toFixed(2)}</strong></div>
-        <div class="al-tm-box" style="padding:5px;"><span class="al-tm-lbl">WINS · CYC</span><strong style="font-size:10.5px;font-family:monospace;color:#818cf8;">${doneStepsCount}/${totalPlanSteps} · ×${planCycles}</strong></div>
+        <div class="al-tm-box" style="padding:5px;border-color:rgba(56,189,248,0.3);"><span class="al-tm-lbl" style="color:#38bdf8;">VAULTED</span><strong style="font-size:10.5px;font-family:monospace;color:#7dd3fc;">${sym}${totalVaultCombined.toFixed(2)}</strong></div>
+        <div class="al-tm-box" style="padding:5px;"><span class="al-tm-lbl">WINS · CYC</span><strong style="font-size:10.5px;font-family:monospace;color:#7dd3fc;">${doneStepsCount}/${totalPlanSteps} · ×${planCycles}</strong></div>
       </div>
 
       <!-- ACTIVE PLAN DASHBOARD HEADER -->
@@ -11277,9 +11315,9 @@
             </div>
             <div style="font-size:9px;font-weight:800;color:${sty.accent};text-transform:uppercase;">${escHtml(activePlan.subtitle)}</div>
           </div>
-          <div style="text-align:right;background:linear-gradient(180deg,#060912,#0d1424);padding:4px 7px;border-radius:3px;border:1px solid rgba(148,163,184,0.24);box-shadow:inset 0 2px 4px rgba(0,0,0,0.65);flex-shrink:0;">
+          <div style="text-align:right;background:#0a0e16;padding:4px 7px;border-radius:6px;border:1px solid #1e273a;flex-shrink:0;">
             <span id="al-ch-timer-disp" style="font-size:13px;font-family:monospace;font-weight:900;color:#fff;">${chState.timerId ? formatMMSS(chState.timerLeft) : '00:00'}</span>
-            <span style="display:block;font-size:7.5px;font-weight:800;text-transform:uppercase;color:${chState.timerLabel === 'Wait' ? '#fb7185' : chState.timerLabel === 'Rest' ? '#34d399' : '#818cf8'};">${escHtml(chState.timerLabel || 'Standby')}</span>
+            <span style="display:block;font-size:7.5px;font-weight:800;text-transform:uppercase;color:${chState.timerLabel === 'Wait' ? '#fb7185' : chState.timerLabel === 'Rest' ? '#34d399' : '#7dd3fc'};">${escHtml(chState.timerLabel || 'Standby')}</span>
           </div>
         </div>
         <div>
@@ -11293,7 +11331,7 @@
           <span class="al-tag-sq" style="background:rgba(0,0,0,0.4);color:#cbd5e1;border-color:rgba(255,255,255,0.08);white-space:normal;">${escHtml(activePlan.withdrawalRule)}</span>
           <div style="display:flex;flex-wrap:wrap;gap:4px;">
             <button data-ch-act="toggleShield" class="al-micro-btn" style="${chState.cooldownShield ? 'color:#34d399;border-color:rgba(16,185,129,0.45);' : 'color:#94a3b8;'}" title="Toggle 30m OTM Cooldown Shield">🛡️ ${chState.cooldownShield ? 'ON' : 'OFF'}</button>
-            <button data-ch-act="exportCSV" class="al-micro-btn" style="color:#c7d2fe;border-color:rgba(129,140,248,0.45);" title="Download CSV Report">CSV</button>
+            <button data-ch-act="exportCSV" class="al-micro-btn" style="color:#7dd3fc;border-color:rgba(56,189,248,0.4);" title="Download CSV Report">CSV</button>
             <button data-ch-act="exportPDF" class="al-micro-btn" style="color:#6ee7b7;border-color:rgba(16,185,129,0.5);background:rgba(16,185,129,0.14);" title="Download Complete PDF Report">PDF</button>
             <button data-ch-act="shareParadox" class="al-micro-btn" style="color:#fde68a;border-color:rgba(245,158,11,0.5);background:rgba(245,158,11,0.14);" title="Share HD Paradox P&amp;L Card">📤</button>
             <button data-ch-act="clearSession" class="al-micro-btn" style="color:#fb7185;border-color:rgba(244,63,94,0.35);">Clear</button>
@@ -11323,10 +11361,10 @@
           const isCurPeak = isPhaseUnlocked && nextIdx >= 0 && (phase.trades.length === 1 ? (pIdx >= Math.max(2, activePlan.phases.length - 3)) : (nextIdx >= 2 || nextIdx === phase.trades.length - 1));
 
           return `
-            <div class="al-tm-box" style="padding:7px;display:flex;flex-direction:column;gap:6px;${!isPhaseUnlocked ? 'opacity:0.75;background:rgba(7,11,20,0.82);border-color:rgba(148,163,184,0.12);' : isRunningInTM ? 'border-color:rgba(99,102,241,0.65);box-shadow:0 0 14px rgba(99,102,241,0.22);' : ''}">
+            <div class="al-tm-box" style="padding:7px;display:flex;flex-direction:column;gap:6px;${!isPhaseUnlocked ? 'opacity:0.75;background:#0a0e16;border-color:#1b2233;' : isRunningInTM ? 'border-color:rgba(56,189,248,0.55);background:rgba(56,189,248,0.06);' : ''}">
               <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;">
                 <div style="display:flex;align-items:center;gap:6px;min-width:0;">
-                  <div style="width:22px;height:22px;border-radius:3px;background:${isPhaseUnlocked ? sty.bg : 'rgba(15,23,42,0.8)'};border:1px solid ${isPhaseUnlocked ? sty.border : 'rgba(148,163,184,0.18)'};box-shadow:0 2px 4px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.16);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:11px;color:${isPhaseUnlocked ? sty.accent : '#64748b'};flex-shrink:0;">${isPhaseUnlocked ? (pIdx + 1) : '🔒'}</div>
+                  <div style="width:22px;height:22px;border-radius:6px;background:${isPhaseUnlocked ? sty.bg : '#0f141f'};border:1px solid ${isPhaseUnlocked ? sty.border : '#1b2233'};display:flex;align-items:center;justify-content:center;font-weight:900;font-size:11px;color:${isPhaseUnlocked ? sty.accent : '#64748b'};flex-shrink:0;">${isPhaseUnlocked ? (pIdx + 1) : '🔒'}</div>
                   <div style="min-width:0;">
                     <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
                       <strong style="font-size:11.5px;color:${isPhaseUnlocked ? '#fff' : '#94a3b8'};">${escHtml(phase.title)}</strong>
@@ -11337,7 +11375,7 @@
                 </div>
                 <div style="display:flex;align-items:center;flex-wrap:wrap;gap:3px;">
                   ${isPhaseUnlocked && !isPhaseDone && nextIdx >= 0
-                    ? `<button data-push-stake="${nextAmt.toFixed(2)}" class="al-micro-btn" style="background:linear-gradient(180deg, rgba(16,185,129,0.26), rgba(6,78,59,0.48));border-color:rgba(16,185,129,0.45);color:#6ee7b7;" title="Push active step stake to Pocket Option">→ ${sym}${nextAmt.toFixed(2)}</button>`
+                    ? `<button data-push-stake="${nextAmt.toFixed(2)}" class="al-micro-btn" style="background:rgba(16,185,129,0.16);border-color:rgba(16,185,129,0.45);color:#6ee7b7;" title="Push active step stake to Pocket Option">→ ${sym}${nextAmt.toFixed(2)}</button>`
                     : `<span class="al-micro-btn" style="opacity:0.6;cursor:not-allowed;color:${isPhaseDone ? '#34d399' : '#64748b'};">${isPhaseDone ? '✓ Done' : '🔒 Locked'}</span>`
                   }
                   <button data-ch-tstart="${pIdx}" class="al-micro-btn" title="Start Timer">▶</button>
@@ -11361,9 +11399,9 @@
 
                   if (isLocked) {
                     return `
-                      <button type="button" disabled data-ch-step="${pIdx}:${tIdx}" style="padding:5px 4px;border-radius:3px;text-align:left;cursor:not-allowed;opacity:0.58;border:1px solid rgba(148,163,184,0.12);background:linear-gradient(180deg, rgba(15,23,42,0.85), rgba(7,11,20,0.95));display:flex;flex-direction:column;gap:2px;min-width:0;">
+                      <button type="button" disabled data-ch-step="${pIdx}:${tIdx}" style="padding:5px 4px;border-radius:6px;text-align:left;cursor:not-allowed;opacity:0.58;border:1px solid #1b2233;background:#0f141f;display:flex;flex-direction:column;gap:2px;min-width:0;">
                         <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
-                          <span style="font-size:8px;font-weight:900;padding:0 3px;border-radius:2px;background:rgba(255,255,255,0.05);color:#64748b;">🔒</span>
+                          <span style="font-size:8px;font-weight:900;padding:0 3px;border-radius:4px;background:rgba(255,255,255,0.05);color:#64748b;">🔒</span>
                           <span style="font-size:7px;font-weight:800;text-transform:uppercase;color:#64748b;">Locked</span>
                         </div>
                         <span style="font-size:10.5px;font-weight:900;font-family:monospace;color:#64748b;">${sym}••••</span>
@@ -11373,9 +11411,9 @@
                   }
 
                   return `
-                    <button type="button" data-ch-step="${pIdx}:${tIdx}" style="padding:5px 4px;border-radius:3px;text-align:left;cursor:pointer;border:1px solid ${isDone ? 'rgba(16,185,129,0.68)' : wasLost ? 'rgba(244,63,94,0.65)' : isPeak ? 'rgba(245,158,11,0.65)' : 'rgba(56,189,248,0.65)'};border-top-color:${isDone ? 'rgba(167,243,208,0.42)' : 'rgba(125,211,252,0.45)'};background:${isDone ? 'linear-gradient(180deg, rgba(16,185,129,0.28), rgba(6,78,59,0.56))' : wasLost ? 'linear-gradient(180deg, rgba(136,19,55,0.34), rgba(15,23,42,0.95))' : 'linear-gradient(180deg, rgba(14,116,144,0.24), rgba(13,19,32,0.98))'};box-shadow:0 2px 0 ${isDone ? '#064e3b' : '#050811'}, 0 3px 6px rgba(0,0,0,0.48), inset 0 1px 0 rgba(255,255,255,0.12);display:flex;flex-direction:column;gap:2px;min-width:0;">
+                    <button type="button" data-ch-step="${pIdx}:${tIdx}" style="padding:5px 4px;border-radius:6px;text-align:left;cursor:pointer;border:1px solid ${isDone ? 'rgba(16,185,129,0.55)' : wasLost ? 'rgba(244,63,94,0.55)' : isPeak ? 'rgba(245,158,11,0.55)' : 'rgba(56,189,248,0.5)'};background:${isDone ? 'rgba(16,185,129,0.16)' : wasLost ? 'rgba(244,63,94,0.16)' : isPeak ? 'rgba(245,158,11,0.14)' : 'rgba(56,189,248,0.12)'};display:flex;flex-direction:column;gap:2px;min-width:0;transition:transform 0.2s cubic-bezier(0.34,1.56,0.64,1);">
                       <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
-                        <span style="font-size:8px;font-weight:900;padding:0 3px;border-radius:2px;background:${isDone ? '#10b981' : wasLost ? '#f43f5e' : '#38bdf8'};color:#000;">${isDone ? '✓' : tIdx + 1}</span>
+                        <span style="font-size:8px;font-weight:900;padding:0 3px;border-radius:4px;background:${isDone ? '#10b981' : wasLost ? '#f43f5e' : '#38bdf8'};color:#000;">${isDone ? '✓' : tIdx + 1}</span>
                         <span style="font-size:7px;font-weight:800;text-transform:uppercase;color:${isDone ? '#34d399' : isPeak ? '#fbbf24' : '#38bdf8'};">${roleLbl}</span>
                       </div>
                       <span style="font-size:10.5px;font-weight:900;font-family:monospace;color:${isDone ? '#6ee7b7' : '#f8fafc'};">${sym}${amt.toFixed(2)}</span>
@@ -11386,7 +11424,7 @@
               </div>
 
               ${isCurPeak ? `
-                <div style="padding:3px 6px;border-radius:2px;background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.38);color:#fde68a;font-size:8.5px;font-weight:800;text-align:center;">
+                <div style="padding:3px 6px;border-radius:6px;background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.38);color:#fde68a;font-size:8.5px;font-weight:800;text-align:center;">
                   ⚡ PEAK STEP SNIPER ALERT · Step ${nextIdx + 1}/${phase.trades.length} (${sym}${nextAmt.toFixed(2)}) · Take A++ Confluence Only!
                 </div>
               ` : ''}
@@ -11403,10 +11441,10 @@
               </div>
 
               ${isPhaseDone ? `
-                <div style="padding:6px 8px;border-radius:3px;background:linear-gradient(180deg, rgba(16,185,129,0.16), rgba(6,78,59,0.34));border:1px solid rgba(16,185,129,0.45);box-shadow:0 3px 8px rgba(0,0,0,0.48), inset 0 1px 0 rgba(167,243,208,0.16);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;font-family:monospace;font-size:9.5px;">
+                <div style="padding:6px 8px;border-radius:6px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.4);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;font-family:monospace;font-size:9.5px;">
                   <div><span style="color:#64748b;display:block;font-size:7.5px;">FINAL VALUE</span><strong style="color:#fff;">${sym}${finalVal.toFixed(2)}</strong></div>
                   <div><span style="color:#64748b;display:block;font-size:7.5px;">VAULT LOCKED</span><strong style="color:#34d399;">${sym}${reserved.toFixed(2)}</strong></div>
-                  <div style="text-align:right;"><span style="color:#64748b;display:block;font-size:7.5px;">${nextPh ? 'NEXT PHASE' : 'CYCLE STATUS'}</span><strong style="color:${nextPh ? '#818cf8' : '#fbbf24'};">${nextPh ? `${sym}${nextPh.start.toFixed(2)}` : '🏆 COMPLETE'}</strong></div>
+                  <div style="text-align:right;"><span style="color:#64748b;display:block;font-size:7.5px;">${nextPh ? 'NEXT PHASE' : 'CYCLE STATUS'}</span><strong style="color:${nextPh ? '#38bdf8' : '#fbbf24'};">${nextPh ? `${sym}${nextPh.start.toFixed(2)}` : '🏆 COMPLETE'}</strong></div>
                 </div>
               ` : ''}
             </div>
@@ -11642,7 +11680,7 @@
       updateActiveTradeTicker();
 
       const liveCandles = getActiveCandles().slice(-28);
-      channel.postMessage({
+      const pongPayload = {
         type: 'POCKET_PONG',
         connected: true,
         browser: 'Lemur Floating Overlay',
@@ -11680,10 +11718,89 @@
         activeTrade,
         recentTrades: recentTrades.slice(0, 15),
         timestamp: Date.now()
-      });
+      };
+      channel.postMessage(pongPayload);
+      dispatchRemoteRelay(pongPayload);
     } catch (err) {
       console.warn('[Aladdin Genie Overlay] Sync notice:', err);
     }
+  }
+
+  function executeIncomingBridgeCommand(cmd) {
+    if (!cmd || (!cmd.target && !cmd.action)) return;
+    if (cmd.id) {
+      if (processedRemoteCmdIds.has(cmd.id)) return;
+      processedRemoteCmdIds.add(cmd.id);
+      if (processedRemoteCmdIds.size > 300) {
+        const firstKey = processedRemoteCmdIds.values().next().value;
+        if (firstKey) processedRemoteCmdIds.delete(firstKey);
+      }
+      pendingRemoteAckIds.push(cmd.id);
+    }
+    if (cmd.action === 'SET_AMOUNT' && typeof cmd.stake === 'number') {
+      applyStake(cmd.stake, true);
+    }
+    if (cmd.action === 'SET_TIMING') {
+      autoSyncTimingUntil = Date.now() + 4500;
+      if (cmd.timeframe) setTimeframeUI(cmd.timeframe, false);
+      if (cmd.expiry) setExpiryUI(cmd.expiry, false);
+    }
+    if (cmd.action === 'PLACE_ORDER' && cmd.direction) {
+      if (typeof cmd.duration === 'number' && cmd.duration > 0) {
+        const durLabel = Object.keys(TIMEFRAME_SECONDS).find((k) => TIMEFRAME_SECONDS[k] === cmd.duration);
+        if (durLabel) {
+          autoSyncTimingUntil = Date.now() + 4500;
+          setExpiryUI(durLabel, false);
+        }
+      }
+      executeTrade(cmd.direction, cmd.stake);
+    }
+  }
+
+  function dispatchRemoteRelay(telemetryPayload) {
+    if (!toolsState.bridgeRelayEnabled) return;
+    const codeClean = String(toolsState.bridgePairCode || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const serverClean = String(toolsState.bridgeServerUrl || '').trim().replace(/\/+$/, '');
+    if (codeClean.length < 4 || !/^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(serverClean)) return;
+
+    const now = Date.now();
+    if (remoteRelayInFlight || now - lastRemoteRelayAt < 450) return;
+    lastRemoteRelayAt = now;
+    remoteRelayInFlight = true;
+
+    const ackIds = pendingRemoteAckIds.splice(0, 40);
+    fetch(`${serverClean}/api/bridge/telemetry`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        code: codeClean,
+        telemetry: telemetryPayload,
+        ackIds
+      })
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
+      .then((json) => {
+        const wasOffline = !toolsUIState.bridgeOnline;
+        toolsUIState.bridgeOnline = true;
+        toolsUIState.bridgeLastSyncAt = Date.now();
+        toolsUIState.bridgeError = '';
+        if (Array.isArray(json && json.commands)) {
+          json.commands.forEach((cmd) => executeIncomingBridgeCommand(cmd));
+        }
+        if (wasOffline && savedLayout.activeTab === 'tools') syncAllToolsUIs();
+      })
+      .catch((err) => {
+        const wasOnline = toolsUIState.bridgeOnline;
+        toolsUIState.bridgeOnline = false;
+        toolsUIState.bridgeError = err && err.message ? err.message : 'Relay unreachable';
+        if (wasOnline && savedLayout.activeTab === 'tools') syncAllToolsUIs();
+      })
+      .finally(() => {
+        remoteRelayInFlight = false;
+      });
   }
 
   // =========================================================================
@@ -11784,16 +11901,16 @@
         }
 
         #aladdin-bubble {
-          width: 46px; height: 46px; border-radius: 3px;
-          background: linear-gradient(180deg, #1b2436 0%, #0d1320 100%);
-          border: 1px solid rgba(148, 163, 184, 0.28); border-top-color: rgba(255, 255, 255, 0.18);
-          box-shadow: 0 3px 0 #050811, 0 8px 20px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+          width: 46px; height: 46px; border-radius: 14px;
+          background: #0c1017;
+          border: 1px solid rgba(245, 158, 11, 0.35);
+          box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
           display: flex; flex-direction: column; align-items: center; justify-content: center;
-          cursor: pointer; transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s, box-shadow 0.2s; position: relative;
+          cursor: pointer; transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.2s, box-shadow 0.2s; position: relative;
           touch-action: none;
         }
-        #aladdin-bubble:hover { transform: scale(1.04); }
-        #aladdin-bubble:active { transform: translateY(1.5px); }
+        #aladdin-bubble:hover { transform: scale(1.06); border-color: rgba(245, 158, 11, 0.65); }
+        #aladdin-bubble:active { transform: scale(0.92); }
         #aladdin-bubble.flash-call { animation: alBorderPulseCallHigh 0.65s ease-in-out infinite; }
         #aladdin-bubble.flash-put { animation: alBorderPulsePutHigh 0.65s ease-in-out infinite; }
         #aladdin-bubble[data-glow-level="normal"].flash-call { animation: alBorderPulseCallNormal 0.72s ease-in-out infinite; }
@@ -11803,36 +11920,36 @@
 
         #aladdin-bubble.steady-call {
           border-color: #34d399 !important;
-          box-shadow: 0 3px 0 #050811, 0 0 14px rgba(16, 185, 129, 0.48), inset 0 0 8px rgba(16, 185, 129, 0.22) !important;
+          box-shadow: 0 0 14px rgba(16, 185, 129, 0.45) !important;
         }
         #aladdin-bubble.steady-put {
           border-color: #fb7185 !important;
-          box-shadow: 0 3px 0 #050811, 0 0 14px rgba(244, 63, 94, 0.48), inset 0 0 8px rgba(244, 63, 94, 0.22) !important;
+          box-shadow: 0 0 14px rgba(244, 63, 94, 0.45) !important;
         }
         #aladdin-bubble[data-glow-level="normal"].steady-call {
-          box-shadow: 0 3px 0 #050811, 0 0 9px rgba(16, 185, 129, 0.34), inset 0 0 5px rgba(16, 185, 129, 0.14) !important;
+          box-shadow: 0 0 9px rgba(16, 185, 129, 0.32) !important;
         }
         #aladdin-bubble[data-glow-level="normal"].steady-put {
-          box-shadow: 0 3px 0 #050811, 0 0 9px rgba(244, 63, 94, 0.34), inset 0 0 5px rgba(244, 63, 94, 0.14) !important;
+          box-shadow: 0 0 9px rgba(244, 63, 94, 0.32) !important;
         }
         #aladdin-bubble[data-glow-level="turbo"].steady-call {
-          box-shadow: 0 3px 0 #050811, 0 0 22px rgba(16, 185, 129, 0.72), inset 0 0 12px rgba(16, 185, 129, 0.34) !important;
+          box-shadow: 0 0 22px rgba(16, 185, 129, 0.68) !important;
         }
         #aladdin-bubble[data-glow-level="turbo"].steady-put {
-          box-shadow: 0 3px 0 #050811, 0 0 22px rgba(244, 63, 94, 0.72), inset 0 0 12px rgba(244, 63, 94, 0.34) !important;
+          box-shadow: 0 0 22px rgba(244, 63, 94, 0.68) !important;
         }
-        #aladdin-bubble .genie-icon { font-size: 20px; line-height: 1; }
+        #aladdin-bubble .genie-icon { display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
         #aladdin-bubble .mini-badge {
-          font-size: 8.5px; font-weight: 700; color: #34d399; background: #0c121e;
-          padding: 1px 5px; border-radius: 2px; border: 1px solid rgba(148, 163, 184, 0.24);
-          position: absolute; bottom: -6px; white-space: nowrap; font-variant-numeric: tabular-nums;
-          box-shadow: 0 2px 4px rgba(0,0,0,0.6);
+          font-size: 8.5px; font-weight: 700; color: #34d399; background: #0c1017;
+          padding: 1px 6px; border-radius: 999px; border: 1px solid #1b2233;
+          position: absolute; bottom: -7px; white-space: nowrap; font-variant-numeric: tabular-nums;
+          box-shadow: 0 2px 6px rgba(0,0,0,0.45);
         }
         #al-bubble-signal-pill {
           display: none; position: absolute; top: -8px; right: -8px;
-          font-size: 8px; font-weight: 800; color: #fff; padding: 2px 5px;
-          border-radius: 2px; border: 1px solid #34d399; white-space: nowrap;
-          box-shadow: 0 3px 8px rgba(0,0,0,0.6); animation: pulseAlert 0.6s infinite alternate;
+          font-size: 8px; font-weight: 800; color: #fff; padding: 2px 6px;
+          border-radius: 999px; border: 1px solid #34d399; white-space: nowrap;
+          box-shadow: 0 3px 8px rgba(0,0,0,0.5); animation: pulseAlert 0.6s infinite alternate;
         }
 
         #aladdin-card {
@@ -11842,10 +11959,10 @@
           min-width: 196px; min-height: 205px;
           max-width: calc(100vw - 12px); max-height: calc(100vh - 16px);
           container-type: inline-size;
-          background: linear-gradient(180deg, rgba(16, 22, 36, 0.98) 0%, rgba(10, 14, 24, 0.99) 100%);
-          border: 1px solid rgba(148, 163, 184, 0.28); border-top-color: rgba(255, 255, 255, 0.18);
-          border-radius: 3px;
-          box-shadow: 0 18px 44px rgba(0, 0, 0, 0.82), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+          background: #0c1017;
+          border: 1px solid #1b2233;
+          border-radius: 10px;
+          box-shadow: 0 18px 44px rgba(0, 0, 0, 0.72);
           color: #f1f5f9; overflow: hidden;
           flex-direction: column; position: relative; transition: border-color 0.2s, box-shadow 0.2s;
           font-variant-numeric: tabular-nums;
@@ -11986,27 +12103,26 @@
           color: #64748b; font-size: 9px; z-index: 120; opacity: 0.75; touch-action: none;
         }
         .al-header {
-          height: 38px; padding: 0 8px;
-          background: linear-gradient(180deg, rgba(26, 36, 55, 0.96) 0%, rgba(14, 20, 34, 0.99) 100%);
-          border-bottom: 1px solid rgba(148, 163, 184, 0.2);
-          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+          height: 38px; padding: 0 10px;
+          background: #0f141f;
+          border-bottom: 1px solid #1b2233;
           display: flex; align-items: center; justify-content: space-between;
           cursor: move; flex-shrink: 0; gap: 4px; white-space: nowrap; touch-action: none;
         }
         .al-title {
           font-size: 11.5px; font-weight: 700; color: #f8fafc; letter-spacing: -0.02em;
-          display: flex; align-items: center; gap: 5px; min-width: max-content; flex-shrink: 0; overflow: visible;
+          display: flex; align-items: center; gap: 6px; min-width: max-content; flex-shrink: 0; overflow: visible;
         }
         @keyframes alDotBlink {
           0%, 100% { opacity: 1; transform: scale(1); }
-          50% { opacity: 0.3; transform: scale(0.82); }
+          50% { opacity: 0.35; transform: scale(0.84); }
         }
         .al-pulse {
           width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
           animation: alDotBlink 1.2s infinite ease-in-out;
         }
-        .al-pulse.live { background: #10b981; box-shadow: 0 0 5px rgba(16,185,129,0.6); }
-        .al-pulse.offline { background: #f43f5e; box-shadow: 0 0 5px rgba(244,63,94,0.6); }
+        .al-pulse.live { background: #10b981; box-shadow: 0 0 6px rgba(16,185,129,0.55); }
+        .al-pulse.offline { background: #f43f5e; box-shadow: 0 0 6px rgba(244,63,94,0.55); }
 
         .al-bal-inline {
           font-size: 10.5px; font-weight: 700; color: #34d399;
@@ -12014,16 +12130,15 @@
         }
         .al-ctrl-btn {
           width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center;
-          background: linear-gradient(180deg, #27344d 0%, #151e30 100%);
-          border: 1px solid rgba(148, 163, 184, 0.28); border-top-color: rgba(255, 255, 255, 0.18);
-          color: #cbd5e1; font-size: 10.5px; cursor: pointer; border-radius: 3px; flex-shrink: 0;
-          box-shadow: 0 2px 0 #050811, 0 3px 5px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.14);
-          transition: background 0.15s, color 0.15s, transform 0.1s;
+          background: #141a28;
+          border: 1px solid #222b3e;
+          color: #cbd5e1; font-size: 10.5px; cursor: pointer; border-radius: 6px; flex-shrink: 0;
+          transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
         }
-        .al-ctrl-btn:hover { background: linear-gradient(180deg, #334361 0%, #1c283f 100%); color: #ffffff; }
-        .al-ctrl-btn:active, .al-ctrl-btn.al-pushed { transform: translateY(1.5px); box-shadow: 0 0 0 #050811, inset 0 2px 4px rgba(0, 0, 0, 0.78); background: linear-gradient(180deg, #101727 0%, #1b273e 100%); color: #ffffff; }
-        .al-ctrl-btn.al-paused { border-color: rgba(245, 158, 11, 0.75); color: #fcd34d; background: linear-gradient(180deg, rgba(120,53,15,0.85), rgba(69,26,3,0.95)); box-shadow: 0 0 10px rgba(245,158,11,0.35); }
-        .al-ctrl-btn.al-compact-on { border-color: rgba(56, 189, 248, 0.75); color: #7dd3fc; background: linear-gradient(180deg, rgba(14,116,144,0.65), rgba(15,23,42,0.95)); }
+        .al-ctrl-btn:hover { background: #1b2336; border-color: rgba(56, 189, 248, 0.4); color: #ffffff; transform: scale(1.04); }
+        .al-ctrl-btn:active, .al-ctrl-btn.al-pushed { transform: scale(0.92); background: #0c1017; color: #ffffff; }
+        .al-ctrl-btn.al-paused { border-color: rgba(245, 158, 11, 0.65); color: #fbbf24; background: rgba(245, 158, 11, 0.12); }
+        .al-ctrl-btn.al-compact-on { border-color: rgba(56, 189, 248, 0.65); color: #7dd3fc; background: rgba(56, 189, 248, 0.12); }
         #aladdin-card.al-compact .al-tm-card-head { display: none !important; }
         #aladdin-card.al-compact .al-tm-utility-grid { display: none !important; }
         #aladdin-card.al-compact .al-scroll-body { padding: 6px !important; gap: 5px !important; }
@@ -12033,31 +12148,28 @@
           overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch;
           overscroll-behavior-x: contain; overscroll-behavior: contain;
           touch-action: pan-x; scrollbar-width: thin; scrollbar-color: rgba(100, 116, 139, 0.45) transparent;
-          background: linear-gradient(180deg, #070b14 0%, #0c1322 100%);
-          border-bottom: 1px solid rgba(148, 163, 184, 0.2); flex-shrink: 0;
-          box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.72);
-          padding: 4px 5px 5px 5px; gap: 4px;
+          background: #0a0e16;
+          border-bottom: 1px solid #1b2233; flex-shrink: 0;
+          padding: 5px 6px; gap: 4px;
         }
         .al-nav-tabs::-webkit-scrollbar { height: 2px; }
         .al-nav-tabs::-webkit-scrollbar-track { background: transparent; }
-        .al-nav-tabs::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.4); border-radius: 2px; }
+        .al-nav-tabs::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 2px; }
         .al-nav-tab {
-          flex: 0 0 auto; min-width: auto; padding: 4px 8px; font-size: 9.5px; font-weight: 700; color: #94a3b8;
-          background: linear-gradient(180deg, rgba(30, 41, 59, 0.92) 0%, rgba(15, 23, 42, 0.98) 100%);
-          border: 1px solid rgba(148, 163, 184, 0.24); border-top-color: rgba(255, 255, 255, 0.14);
-          border-radius: 3px; cursor: pointer;
-          box-shadow: 0 2px 0 #050811, 0 3px 6px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.11);
-          white-space: nowrap; text-align: center; transition: color 0.14s, border-color 0.14s, background 0.14s, transform 0.1s;
+          flex: 0 0 auto; min-width: auto; padding: 5px 9px; font-size: 9.5px; font-weight: 700; color: #94a3b8;
+          background: #121723;
+          border: 1px solid #1e273a;
+          border-radius: 6px; cursor: pointer;
+          white-space: nowrap; text-align: center;
+          transition: color 0.15s, border-color 0.15s, background 0.15s, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
           touch-action: manipulation; display: inline-flex; align-items: center; justify-content: center; gap: 3px;
         }
-        .al-nav-tab:hover { color: #f8fafc; border-color: rgba(148, 163, 184, 0.42); }
-        .al-nav-tab:active, .al-nav-tab.al-pushed { transform: translateY(1.5px); box-shadow: 0 0 0 #050811, inset 0 2px 4px rgba(0, 0, 0, 0.78); }
+        .al-nav-tab:hover { color: #f8fafc; border-color: #334155; }
+        .al-nav-tab:active, .al-nav-tab.al-pushed { transform: scale(0.94); }
         .al-nav-tab.active {
-          color: #f8fafc; font-weight: 800; transform: translateY(1px);
-          background: linear-gradient(180deg, rgba(16, 36, 72, 0.98) 0%, rgba(26, 56, 106, 0.95) 100%);
-          border-color: rgba(96, 165, 250, 0.58); border-top-color: rgba(2, 6, 23, 0.72);
-          border-bottom: 2px solid #60a5fa;
-          box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.65), 0 1px 0 rgba(255, 255, 255, 0.08);
+          color: #fbbf24; font-weight: 800;
+          background: rgba(245, 158, 11, 0.12);
+          border-color: rgba(245, 158, 11, 0.48);
         }
 
         #aladdin-card.al-signal-cam {
@@ -12073,8 +12185,8 @@
           gap: 0;
         }
         #aladdin-card.al-signal-cam .al-fixed-dock {
-          background: linear-gradient(180deg, rgba(20, 28, 45, 0.94) 0%, rgba(10, 15, 26, 0.98) 100%);
-          border-top: 1px solid rgba(148, 163, 184, 0.22);
+          background: #0f141f;
+          border-top: 1px solid #1b2233;
           padding: 5px 7px;
         }
         #aladdin-card.al-signal-cam #al-pane-radar.active {
@@ -12086,9 +12198,9 @@
           flex: 0 0 auto;
         }
         .al-cam-top {
-          background: linear-gradient(180deg, rgba(16, 22, 36, 0.97) 0%, rgba(11, 15, 25, 0.97) 100%);
+          background: rgba(12, 16, 23, 0.96);
           padding: 5px 8px; display: flex; flex-direction: column; gap: 4px;
-          border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+          border-bottom: 1px solid #1b2233;
           flex: 0 0 auto;
         }
         .al-chart-window {
@@ -12129,9 +12241,9 @@
         .al-vf-dot.active { background: #10b981; box-shadow: 0 0 5px rgba(16, 185, 129, 0.65); }
         .al-vf-dot.syncing { background: #fbbf24; box-shadow: 0 0 5px rgba(251, 191, 36, 0.6); }
         .al-cam-bottom {
-          background: linear-gradient(180deg, rgba(16, 22, 36, 0.97) 0%, rgba(10, 14, 24, 0.99) 100%);
+          background: rgba(12, 16, 23, 0.97);
           padding: 5px 8px; display: flex; flex-direction: column; gap: 4px;
-          border-top: 1px solid rgba(148, 163, 184, 0.22); flex: 0 0 auto;
+          border-top: 1px solid #1b2233; flex: 0 0 auto;
         }
         .al-cam-bottom .al-surface {
           padding: 5px 7px;
@@ -12140,15 +12252,14 @@
         .al-comp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 4px; overflow-x: hidden; }
         .al-nk-inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); gap: 4px; align-items: stretch; overflow-x: hidden; }
         .al-comp-field {
-          background: linear-gradient(180deg, rgba(10, 15, 28, 0.94) 0%, rgba(16, 23, 39, 0.9) 100%);
-          border: 1px solid rgba(148, 163, 184, 0.22); border-top-color: rgba(2, 6, 23, 0.9);
-          border-radius: 3px; padding: 5px 7px; display: flex; flex-direction: column; gap: 2px;
-          box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 255, 255, 0.06);
+          background: #0a0e16;
+          border: 1px solid #1e273a;
+          border-radius: 6px; padding: 5px 7px; display: flex; flex-direction: column; gap: 2px;
           transition: border-color 0.16s, box-shadow 0.16s;
         }
         .al-comp-field:focus-within {
           border-color: rgba(56, 189, 248, 0.65);
-          box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.65), 0 0 8px rgba(56, 189, 248, 0.2);
+          box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.18);
         }
         .al-comp-field label { font-size: 8px; color: #94a3b8; font-weight: 700; letter-spacing: 0.25px; display: flex; justify-content: space-between; align-items: center; gap: 4px; }
         .al-comp-field input, .al-comp-field select {
@@ -12161,32 +12272,30 @@
         }
         .al-nk-strip::-webkit-scrollbar { height: 2px; }
         .al-nk-chip {
-          height: 22px; padding: 0 8px; border-radius: 3px;
-          border: 1px solid rgba(148, 163, 184, 0.24); border-top-color: rgba(255, 255, 255, 0.16);
-          background: linear-gradient(180deg, rgba(32, 43, 64, 0.94) 0%, rgba(15, 22, 36, 0.98) 100%);
+          height: 22px; padding: 0 8px; border-radius: 6px;
+          border: 1px solid #1e273a;
+          background: #121723;
           color: #cbd5e1; font-size: 9px; font-weight: 700;
-          box-shadow: 0 2px 0 #050811, 0 3px 6px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.11);
-          cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; transition: all 0.14s;
+          cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
+          transition: border-color 0.14s, color 0.14s, background 0.14s, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
           font-variant-numeric: tabular-nums;
         }
-        .al-nk-chip:hover { border-color: rgba(96, 165, 250, 0.45); color: #ffffff; transform: translateY(-0.5px); }
-        .al-nk-chip:active, .al-nk-chip.al-pushed { transform: translateY(1.5px); box-shadow: 0 0 0 #050811, inset 0 2px 4px rgba(0, 0, 0, 0.78); }
+        .al-nk-chip:hover { border-color: rgba(56, 189, 248, 0.45); color: #ffffff; }
+        .al-nk-chip:active, .al-nk-chip.al-pushed { transform: scale(0.94); }
         .al-nk-chip.active {
-          background: linear-gradient(180deg, rgba(16, 36, 72, 0.98) 0%, rgba(26, 56, 106, 0.95) 100%);
-          border-color: rgba(96, 165, 250, 0.58); border-top-color: rgba(2, 6, 23, 0.72);
-          color: #f8fafc; transform: translateY(1px);
-          box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.65), 0 1px 0 rgba(255, 255, 255, 0.08);
+          background: rgba(56, 189, 248, 0.14);
+          border-color: rgba(56, 189, 248, 0.52);
+          color: #7dd3fc;
         }
         .al-micro-btn {
-          height: 22px; padding: 0 8px; border-radius: 3px; font-size: 9px; font-weight: 700;
+          height: 22px; padding: 0 8px; border-radius: 6px; font-size: 9px; font-weight: 700;
           cursor: pointer; display: inline-flex; align-items: center; justify-content: center; white-space: nowrap;
-          border: 1px solid rgba(148, 163, 184, 0.26); border-top-color: rgba(255, 255, 255, 0.16);
-          background: linear-gradient(180deg, rgba(34, 46, 68, 0.94) 0%, rgba(16, 23, 38, 0.98) 100%); color: #e2e8f0;
-          box-shadow: 0 2px 0 #050811, 0 3px 6px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.13);
-          transition: transform 0.1s, border-color 0.14s, filter 0.14s, box-shadow 0.14s;
+          border: 1px solid #222b3e;
+          background: #141a28; color: #e2e8f0;
+          transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.14s, background 0.14s;
         }
-        .al-micro-btn:hover { border-color: rgba(148, 163, 184, 0.45); color: #ffffff; filter: brightness(1.07); }
-        .al-micro-btn:active, .al-micro-btn.al-pushed { transform: translateY(1.5px); box-shadow: 0 0 0 #050811, inset 0 2px 4px rgba(0, 0, 0, 0.78); filter: brightness(0.95); }
+        .al-micro-btn:hover { border-color: #384661; color: #ffffff; background: #192132; }
+        .al-micro-btn:active, .al-micro-btn.al-pushed { transform: scale(0.93); }
         .al-comp-table {
           display: flex; flex-direction: column; gap: 2px; max-height: 124px;
           overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y;
@@ -12212,9 +12321,8 @@
         .al-tab-pane.active { display: flex; }
 
         #al-signal-flash-banner {
-          display: none; padding: 6px 8px; border-radius: 3px; border: 1px solid rgba(16, 185, 129, 0.55);
+          display: none; padding: 6px 8px; border-radius: 6px; border: 1px solid rgba(16, 185, 129, 0.55);
           font-size: 11px; font-weight: 700; color: #ffffff;
-          box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.14);
           align-items: center; justify-content: center; text-align: center;
           animation: pulseAlert 0.8s infinite alternate;
         }
@@ -12224,72 +12332,64 @@
         @keyframes pulseAlert { from { opacity: 0.94; } to { opacity: 1; transform: scale(1.01); } }
 
         .al-surface {
-          background: linear-gradient(180deg, rgba(26, 36, 55, 0.94) 0%, rgba(13, 19, 32, 0.98) 100%);
-          border: 1px solid rgba(148, 163, 184, 0.24); border-top-color: rgba(255, 255, 255, 0.16);
-          box-shadow: 0 5px 12px rgba(0, 0, 0, 0.58), 0 1px 2px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 -2px 0 rgba(0, 0, 0, 0.5);
-          border-radius: 3px; padding: 7px 9px;
+          background: #10141e;
+          border: 1px solid #1b2233;
+          border-radius: 8px; padding: 8px 9px;
         }
 
         .al-mini-signal-bar {
           display: flex; flex-direction: column; gap: 4px;
-          padding: 6px 8px; border-radius: 3px;
-          border: 1px solid rgba(148, 163, 184, 0.22); border-top-color: rgba(255, 255, 255, 0.14);
-          background: linear-gradient(180deg, rgba(24, 33, 52, 0.94) 0%, rgba(12, 18, 30, 0.98) 100%);
-          box-shadow: 0 4px 10px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 -2px 0 rgba(0, 0, 0, 0.45);
+          padding: 6px 8px; border-radius: 8px;
+          border: 1px solid #1b2233;
+          background: #10141e;
           font-size: 10.5px; font-weight: 600;
         }
         .al-bias-track {
-          width: 100%; height: 3px; background: rgba(6, 10, 20, 0.85); border-radius: 2px; overflow: hidden;
-          box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.8);
+          width: 100%; height: 3px; background: #0a0e16; border-radius: 999px; overflow: hidden;
         }
         .al-bias-fill {
-          height: 100%; width: 50%; background: #3b82f6; transition: width 0.25s ease, background 0.25s ease;
+          height: 100%; width: 50%; background: #38bdf8; transition: width 0.25s ease, background 0.25s ease;
         }
         .al-mini-take-btn {
           display: none; align-items: center; justify-content: center; padding: 3px 8px;
-          border-radius: 3px; border: 1px solid rgba(255,255,255,0.28); color: #fff;
+          border-radius: 6px; border: none; color: #fff;
           font-size: 10px; font-weight: 800; cursor: pointer; white-space: nowrap; flex-shrink: 0;
-          box-shadow: 0 2px 0 rgba(0,0,0,0.65), 0 3px 6px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.25);
-          touch-action: manipulation; transition: transform 0.1s;
+          touch-action: manipulation; transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
         }
-        .al-mini-take-btn:active { transform: translateY(1.5px); }
+        .al-mini-take-btn:active { transform: scale(0.93); }
         .al-active-trade-box {
           display: none; align-items: center; justify-content: space-between;
-          padding: 5px 8px; border-radius: 3px;
-          border: 1px solid rgba(96, 165, 250, 0.42); border-top-color: rgba(191, 219, 254, 0.25);
-          background: linear-gradient(180deg, rgba(24, 33, 52, 0.96) 0%, rgba(12, 18, 30, 0.99) 100%);
-          box-shadow: 0 3px 8px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+          padding: 5px 8px; border-radius: 6px;
+          border: 1px solid rgba(56, 189, 248, 0.42);
+          background: #10141e;
           font-size: 10.5px; font-weight: 700;
         }
 
         .al-tf-chips { display: flex; gap: 4px; overflow-x: auto; -webkit-overflow-scrolling: touch; touch-action: pan-x; padding-bottom: 2px; }
         .al-tf-chip {
           flex: 1 0 auto; min-width: 30px;
-          background: linear-gradient(180deg, rgba(32, 43, 64, 0.94) 0%, rgba(15, 22, 36, 0.98) 100%);
-          border: 1px solid rgba(148, 163, 184, 0.24); border-top-color: rgba(255, 255, 255, 0.14);
-          color: #cbd5e1; font-size: 10px; font-weight: 700; padding: 4px 2px;
-          border-radius: 3px; cursor: pointer; text-align: center;
-          box-shadow: 0 2px 0 #050811, 0 3px 6px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.11);
-          transition: all 0.12s; touch-action: manipulation;
+          background: #121723;
+          border: 1px solid #1e273a;
+          color: #cbd5e1; font-size: 10px; font-weight: 700; padding: 5px 2px;
+          border-radius: 6px; cursor: pointer; text-align: center;
+          transition: all 0.16s cubic-bezier(0.34, 1.56, 0.64, 1); touch-action: manipulation;
         }
-        .al-tf-chip:hover { color: #ffffff; border-color: rgba(96, 165, 250, 0.45); }
-        .al-tf-chip:active, .al-tf-chip.al-pushed { transform: translateY(1.5px); box-shadow: 0 0 0 #050811, inset 0 2px 4px rgba(0, 0, 0, 0.78); }
+        .al-tf-chip:hover { color: #ffffff; border-color: rgba(56, 189, 248, 0.45); }
+        .al-tf-chip:active, .al-tf-chip.al-pushed { transform: scale(0.94); }
         .al-tf-chip.active {
-          background: linear-gradient(180deg, rgba(16, 36, 72, 0.98) 0%, rgba(26, 56, 106, 0.95) 100%);
-          border-color: rgba(96, 165, 250, 0.6); border-top-color: rgba(2, 6, 23, 0.72);
-          color: #f8fafc; transform: translateY(1px);
-          box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.65), 0 1px 0 rgba(255, 255, 255, 0.08);
+          background: rgba(56, 189, 248, 0.14);
+          border-color: rgba(56, 189, 248, 0.55);
+          color: #7dd3fc;
         }
 
         .al-input-group {
           display: flex; align-items: center;
-          background: linear-gradient(180deg, #060912 0%, #0d1424 100%);
-          border: 1px solid rgba(148, 163, 184, 0.24); border-top-color: rgba(2, 6, 23, 0.95);
-          border-radius: 3px; padding: 3px 5px;
-          box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.72), 0 1px 0 rgba(255, 255, 255, 0.06);
+          background: #0a0e16;
+          border: 1px solid #1e273a;
+          border-radius: 6px; padding: 3px 5px;
           min-width: 0; width: 100%; overflow: hidden;
         }
-        .al-input-group:focus-within { border-color: rgba(96, 165, 250, 0.58); }
+        .al-input-group:focus-within { border-color: rgba(56, 189, 248, 0.58); }
         .al-currency-prefix { color: #34d399; font-weight: 700; font-size: 13px; padding-left: 4px; flex-shrink: 0; }
         .al-stake-input {
           flex: 1 1 0; min-width: 0; width: 0; background: transparent; border: none; color: #ffffff;
@@ -12297,97 +12397,88 @@
           padding: 3px 6px; outline: none;
         }
         .al-step-btn {
-          background: linear-gradient(180deg, #2b3a55 0%, #162033 100%);
-          color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.28); border-top-color: rgba(255, 255, 255, 0.18);
-          border-radius: 3px; width: 25px; height: 24px; display: flex; align-items: center; justify-content: center;
-          box-shadow: 0 2px 0 #050811, 0 3px 5px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+          background: #141a28;
+          color: #e2e8f0; border: 1px solid #222b3e;
+          border-radius: 6px; width: 25px; height: 24px; display: flex; align-items: center; justify-content: center;
           cursor: pointer; font-size: 13px; font-weight: 700; margin-left: 3px; touch-action: manipulation;
-          transition: transform 0.1s, filter 0.12s;
+          transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.12s;
         }
-        .al-step-btn:hover { filter: brightness(1.08); color: #ffffff; }
-        .al-step-btn:active, .al-step-btn.al-pushed { transform: translateY(1.5px); box-shadow: 0 0 0 #050811, inset 0 2px 4px rgba(0, 0, 0, 0.78); background: linear-gradient(180deg, #101727 0%, #1b273e 100%); color: #fff; }
+        .al-step-btn:hover { border-color: #384661; color: #ffffff; }
+        .al-step-btn:active, .al-step-btn.al-pushed { transform: scale(0.92); background: #0c1017; color: #fff; }
 
         .al-quick-chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(46px, 1fr)); gap: 4px; margin-top: 5px; }
         .al-chip {
-          background: linear-gradient(180deg, rgba(32, 43, 64, 0.94) 0%, rgba(15, 22, 36, 0.98) 100%);
-          border: 1px solid rgba(148, 163, 184, 0.24); border-top-color: rgba(255, 255, 255, 0.14);
+          background: #121723;
+          border: 1px solid #1e273a;
           color: #cbd5e1; font-size: 10.5px; font-weight: 700;
-          padding: 4px 2px; border-radius: 3px; cursor: pointer; text-align: center;
-          box-shadow: 0 2px 0 #050811, 0 3px 6px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.11);
-          transition: all 0.12s; touch-action: manipulation;
+          padding: 5px 2px; border-radius: 6px; cursor: pointer; text-align: center;
+          transition: all 0.16s cubic-bezier(0.34, 1.56, 0.64, 1); touch-action: manipulation;
         }
-        .al-chip:hover { border-color: rgba(96, 165, 250, 0.45); color: #fff; }
-        .al-chip:active, .al-chip.al-pushed { transform: translateY(1.5px); box-shadow: 0 0 0 #050811, inset 0 2px 4px rgba(0, 0, 0, 0.78); }
+        .al-chip:hover { border-color: rgba(56, 189, 248, 0.45); color: #fff; }
+        .al-chip:active, .al-chip.al-pushed { transform: scale(0.94); }
         .al-chip.active {
-          background: linear-gradient(180deg, rgba(16, 36, 72, 0.98) 0%, rgba(26, 56, 106, 0.95) 100%);
-          border-color: rgba(96, 165, 250, 0.6); border-top-color: rgba(2, 6, 23, 0.72);
-          color: #ffffff; transform: translateY(1px);
-          box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.65), 0 1px 0 rgba(255, 255, 255, 0.08);
+          background: rgba(245, 158, 11, 0.14);
+          border-color: rgba(245, 158, 11, 0.55);
+          color: #fbbf24;
         }
 
         .al-fixed-dock {
           flex-shrink: 0; padding: 6px 8px 7px 8px;
-          background: linear-gradient(180deg, rgba(19, 27, 44, 0.97) 0%, rgba(11, 16, 28, 0.99) 100%);
-          border-top: 1px solid rgba(148, 163, 184, 0.2);
-          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+          background: #0f141f;
+          border-top: 1px solid #1b2233;
           display: none; flex-direction: column; gap: 5px;
         }
         .al-fs-only { display: none !important; }
         #aladdin-card.fullscreen .al-fs-only { display: inline-flex !important; }
         .al-tm-step-mini {
-          width: 18px; height: 12px; padding: 0; border-radius: 2px;
-          border: 1px solid rgba(148, 163, 184, 0.28); border-top-color: rgba(255, 255, 255, 0.16);
-          background: linear-gradient(180deg, rgba(34, 46, 68, 0.94) 0%, rgba(16, 23, 38, 0.98) 100%);
+          width: 18px; height: 12px; padding: 0; border-radius: 3px;
+          border: 1px solid #222b3e;
+          background: #141a28;
           color: #cbd5e1; font-size: 7px; line-height: 1; cursor: pointer;
-          box-shadow: 0 1px 0 #050811, 0 2px 3px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-          display: flex; align-items: center; justify-content: center; transition: all 0.1s;
+          display: flex; align-items: center; justify-content: center; transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.1s;
         }
-        .al-tm-step-mini:hover { background: linear-gradient(180deg, rgba(44, 58, 84, 0.96) 0%, rgba(22, 31, 49, 0.98) 100%); color: #ffffff; border-color: rgba(148, 163, 184, 0.45); }
+        .al-tm-step-mini:hover { background: #192132; color: #ffffff; border-color: #384661; }
         .al-tm-step-mini:active, .al-tm-step-mini.al-pushed {
-          transform: translateY(1.5px);
-          background: linear-gradient(180deg, #0b1120 0%, #162035 100%);
-          border-color: rgba(96, 165, 250, 0.55); border-top-color: rgba(2, 6, 23, 0.9);
-          color: #ffffff; box-shadow: 0 0 0 #050811, inset 0 2px 3px rgba(0, 0, 0, 0.8);
+          transform: scale(0.9);
+          background: #0a0e16;
+          border-color: rgba(56, 189, 248, 0.55);
+          color: #ffffff;
         }
         .al-trade-btn {
-          padding: 9px 6px; border-radius: 3px; font-weight: 800; font-size: 11.5px; cursor: pointer;
-          border: 1px solid rgba(255, 255, 255, 0.18); display: flex; align-items: center; justify-content: center; gap: 5px;
-          letter-spacing: 0.25px; transition: transform 0.1s, filter 0.15s;
-          touch-action: manipulation; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.22);
+          padding: 9px 6px; border-radius: 6px; font-weight: 800; font-size: 11.5px; cursor: pointer;
+          border: 1px solid transparent; display: flex; align-items: center; justify-content: center; gap: 5px;
+          letter-spacing: 0.25px; transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.15s;
+          touch-action: manipulation;
         }
         .al-trade-btn:hover:not(:disabled) { filter: brightness(1.07); }
-        .al-trade-btn:active:not(:disabled), .al-trade-btn.al-pushed:not(:disabled) { transform: scale(0.97); }
+        .al-trade-btn:active:not(:disabled), .al-trade-btn.al-pushed:not(:disabled) { transform: scale(0.95); }
         .al-btn-call {
-          background: #32ab41;
-          border: 1px solid rgba(255, 255, 255, 0.18);
+          background: #16a34a;
+          border-color: rgba(52, 211, 153, 0.32);
           color: #ffffff;
-          box-shadow: 0 2px 6px rgba(0, 0, 0, 0.32);
         }
         .al-btn-put {
-          background: #f3392c;
-          border: 1px solid rgba(255, 255, 255, 0.18);
+          background: #dc2626;
+          border-color: rgba(251, 113, 133, 0.32);
           color: #ffffff;
-          box-shadow: 0 2px 6px rgba(0, 0, 0, 0.32);
         }
         .al-btn-atm {
           background: #0284c7;
-          border: 1px solid rgba(255, 255, 255, 0.18);
+          border-color: rgba(56, 189, 248, 0.35);
           color: #ffffff;
-          box-shadow: 0 2px 6px rgba(0, 0, 0, 0.32);
         }
         .al-btn-atm:active:not(:disabled), .al-btn-atm.al-pushed:not(:disabled) {
-          transform: scale(0.97);
+          transform: scale(0.95);
           filter: brightness(0.92);
         }
         .al-tm-alert-bar {
-          background: linear-gradient(180deg, rgba(69, 41, 8, 0.72) 0%, rgba(42, 24, 5, 0.85) 100%);
-          border: 1px solid rgba(217, 119, 6, 0.42); border-top-color: rgba(251, 191, 36, 0.32);
+          background: rgba(245, 158, 11, 0.1);
+          border: 1px solid rgba(245, 158, 11, 0.35);
           padding: 6px 8px;
-          border-radius: 3px;
+          border-radius: 6px;
           font-size: 9px;
           color: #fde68a;
           line-height: 1.35;
-          box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(251, 191, 36, 0.14);
         }
         .al-tm-toggle-row {
           display: flex;
@@ -12395,22 +12486,20 @@
           justify-content: space-between;
           gap: 5px;
           padding: 6px 8px;
-          border-radius: 3px;
-          border: 1px solid rgba(148, 163, 184, 0.24); border-top-color: rgba(255, 255, 255, 0.14);
-          background: linear-gradient(180deg, rgba(30, 41, 59, 0.94) 0%, rgba(14, 20, 34, 0.98) 100%);
+          border-radius: 6px;
+          border: 1px solid #1e273a;
+          background: #121723;
           color: #94a3b8;
           font-size: 9.5px;
           font-weight: 700;
           cursor: pointer;
-          box-shadow: 0 2px 0 #050811, 0 3px 7px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.11);
-          transition: border-color 0.14s, background 0.14s, color 0.14s, transform 0.1s;
+          transition: border-color 0.14s, background 0.14s, color 0.14s, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
         }
-        .al-tm-toggle-row:active, .al-tm-toggle-row.al-pushed { transform: translateY(1.5px); box-shadow: 0 0 0 #050811, inset 0 2px 4px rgba(0, 0, 0, 0.75); }
+        .al-tm-toggle-row:active, .al-tm-toggle-row.al-pushed { transform: scale(0.96); }
         .al-tm-toggle-row.on {
-          border-color: rgba(16, 185, 129, 0.48); border-top-color: rgba(2, 6, 23, 0.68);
-          background: linear-gradient(180deg, rgba(6, 78, 59, 0.52) 0%, rgba(16, 185, 129, 0.24) 100%);
-          color: #f1f5f9; transform: translateY(1px);
-          box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.62), 0 1px 0 rgba(255, 255, 255, 0.08);
+          border-color: rgba(16, 185, 129, 0.45);
+          background: rgba(16, 185, 129, 0.12);
+          color: #f1f5f9;
         }
         .al-tm-toggle-row strong { font-size: 9px; color: #64748b; }
         .al-tm-toggle-row.on strong { color: #34d399; }
@@ -12420,37 +12509,36 @@
         }
         .al-tm-util-btn {
           width: 100%; min-width: 0; height: 30px; padding: 0 8px;
-          border-radius: 3px; font-size: 10.5px; font-weight: 800; letter-spacing: 0.2px;
+          border-radius: 6px; font-size: 10.5px; font-weight: 800; letter-spacing: 0.2px;
           display: inline-flex; align-items: center; justify-content: center; gap: 5px;
           white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
           cursor: pointer; touch-action: manipulation;
-          box-shadow: 0 2px 6px rgba(0, 0, 0, 0.32);
-          transition: transform 0.1s, filter 0.14s, border-color 0.14s;
+          transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.14s, border-color 0.14s;
         }
         .al-tm-util-btn:hover:not(:disabled) { filter: brightness(1.08); }
         .al-tm-util-btn:active:not(:disabled), .al-tm-util-btn.al-pushed:not(:disabled) {
-          transform: scale(0.97); filter: brightness(0.92);
+          transform: scale(0.95); filter: brightness(0.94);
         }
         .al-tm-util-btn:disabled { opacity: 0.42; cursor: not-allowed; filter: grayscale(0.4); }
         .al-tm-util-flat-amber {
-          background: rgba(180, 112, 12, 0.28);
-          border: 1px solid rgba(245, 158, 11, 0.46);
-          color: #fcd34d;
+          background: rgba(245, 158, 11, 0.14);
+          border: 1px solid rgba(245, 158, 11, 0.38);
+          color: #fbbf24;
         }
         .al-tm-util-flat-emerald {
-          background: rgba(16, 185, 129, 0.24);
-          border: 1px solid rgba(16, 185, 129, 0.46);
-          color: #6ee7b7;
+          background: rgba(16, 185, 129, 0.14);
+          border: 1px solid rgba(16, 185, 129, 0.38);
+          color: #34d399;
         }
         .al-tm-util-flat-blue {
-          background: rgba(14, 116, 144, 0.28);
-          border: 1px solid rgba(56, 189, 248, 0.46);
+          background: rgba(56, 189, 248, 0.14);
+          border: 1px solid rgba(56, 189, 248, 0.38);
           color: #7dd3fc;
         }
         .al-tm-util-flat-signal {
-          background: rgba(99, 102, 241, 0.26);
-          border: 1px solid rgba(129, 140, 248, 0.48);
-          color: #c7d2fe;
+          background: #141a28;
+          border: 1px solid #263148;
+          color: #e2e8f0;
         }
         .al-tm-sig-dot {
           width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0;
@@ -12459,24 +12547,22 @@
         .al-tm-sig-dot.call { background: #34d399; }
         .al-tm-sig-dot.put { background: #fb7185; }
         .al-tm-util-amber {
-          color: #fcd34d !important; border-color: rgba(217, 119, 6, 0.45) !important; border-top-color: rgba(253, 224, 71, 0.3) !important;
-          background: linear-gradient(180deg, rgba(180, 112, 12, 0.26) 0%, rgba(66, 38, 6, 0.52) 100%) !important;
-          box-shadow: 0 2px 0 #261402, 0 3px 8px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(253, 224, 71, 0.16) !important;
+          color: #fbbf24 !important; border-color: rgba(245, 158, 11, 0.38) !important;
+          background: rgba(245, 158, 11, 0.14) !important;
         }
         .al-tm-util-emerald {
-          color: #6ee7b7 !important; border-color: rgba(16, 185, 129, 0.45) !important; border-top-color: rgba(167, 243, 208, 0.3) !important;
-          background: linear-gradient(180deg, rgba(16, 185, 129, 0.24) 0%, rgba(6, 78, 59, 0.5) 100%) !important;
-          box-shadow: 0 2px 0 #032e22, 0 3px 8px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(167, 243, 208, 0.16) !important;
+          color: #34d399 !important; border-color: rgba(16, 185, 129, 0.38) !important;
+          background: rgba(16, 185, 129, 0.14) !important;
         }
         .al-sniper-action-row {
           display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0;
         }
         .al-sniper-btn-main {
-          flex: 1 1 0; padding: 10px 6px; border-radius: 3px; font-size: clamp(9.5px, 3.2cqw, 11.5px); font-weight: 900;
+          flex: 1 1 0; padding: 10px 6px; border-radius: 6px; font-size: clamp(9.5px, 3.2cqw, 11.5px); font-weight: 900;
           letter-spacing: 0.25px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
         }
         .al-sniper-btn-dock {
-          flex: 1 1 0; padding: 8px 5px; border-radius: 3px; font-size: clamp(9px, 3cqw, 11px); font-weight: 900;
+          flex: 1 1 0; padding: 8px 5px; border-radius: 6px; font-size: clamp(9px, 3cqw, 11px); font-weight: 900;
           letter-spacing: 0.2px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
         }
         .al-sniper-btn-main:disabled, .al-sniper-btn-dock:disabled {
@@ -12488,231 +12574,186 @@
         }
 
         .al-radar-hero {
-          background: linear-gradient(180deg, rgba(24, 33, 52, 0.94) 0%, rgba(12, 18, 30, 0.98) 100%);
-          border: 1px solid rgba(148, 163, 184, 0.24); border-top-color: rgba(255, 255, 255, 0.16);
-          box-shadow: 0 5px 12px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-          border-radius: 3px; padding: 7px 8px; text-align: center; display: flex; flex-direction: column; gap: 4px;
+          background: #10141e;
+          border: 1px solid #1b2233;
+          border-radius: 8px; padding: 7px 8px; text-align: center; display: flex; flex-direction: column; gap: 4px;
         }
         .al-radar-sig-text { font-size: clamp(11.5px, 3.8cqw, 14px); font-weight: 800; letter-spacing: 0.2px; }
         .al-radar-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 5px; font-size: 10px; overflow-x: hidden; }
         .al-conf-tag {
-          background: linear-gradient(180deg, rgba(30, 41, 59, 0.88) 0%, rgba(15, 23, 42, 0.96) 100%);
-          border: 1px solid rgba(148, 163, 184, 0.22); border-top-color: rgba(255, 255, 255, 0.12);
-          box-shadow: 0 2px 4px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-          padding: 2px 6px; border-radius: 2px; font-size: 9.5px; color: #cbd5e1;
+          background: #141a28;
+          border: 1px solid #1e273a;
+          padding: 2px 6px; border-radius: 4px; font-size: 9.5px; color: #cbd5e1;
         }
         .al-mode-btn {
           flex: 1 1 auto; height: 25px; padding: 0 8px; font-size: 9.5px; font-weight: 700;
-          background: linear-gradient(180deg, rgba(32, 43, 64, 0.94) 0%, rgba(15, 22, 36, 0.98) 100%);
-          border: 1px solid rgba(148, 163, 184, 0.24); border-top-color: rgba(255, 255, 255, 0.14);
-          color: #94a3b8; border-radius: 3px; cursor: pointer;
-          box-shadow: 0 2px 0 #050811, 0 3px 6px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.11);
+          background: #121723;
+          border: 1px solid #1e273a;
+          color: #94a3b8; border-radius: 6px; cursor: pointer;
           display: inline-flex; align-items: center; justify-content: center;
-          touch-action: manipulation; white-space: nowrap; min-width: 0; transition: all 0.12s;
+          touch-action: manipulation; white-space: nowrap; min-width: 0; transition: all 0.16s cubic-bezier(0.34, 1.56, 0.64, 1);
         }
-        .al-mode-btn:active, .al-mode-btn.al-pushed { transform: translateY(1.5px); box-shadow: 0 0 0 #050811, inset 0 2px 4px rgba(0, 0, 0, 0.78); }
+        .al-mode-btn:active, .al-mode-btn.al-pushed { transform: scale(0.94); }
         .al-mode-btn.active {
-          background: linear-gradient(180deg, rgba(16, 36, 72, 0.98) 0%, rgba(26, 56, 106, 0.95) 100%);
-          border-color: rgba(96, 165, 250, 0.58); border-top-color: rgba(2, 6, 23, 0.72);
-          color: #f8fafc; transform: translateY(1px);
-          box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.65), 0 1px 0 rgba(255, 255, 255, 0.08);
+          background: rgba(56, 189, 248, 0.14);
+          border-color: rgba(56, 189, 248, 0.52);
+          color: #7dd3fc;
         }
         .al-step-ladder { display: grid; grid-template-columns: repeat(auto-fit, minmax(42px, 1fr)); gap: 4px; }
         .al-step-pill {
-          background: linear-gradient(180deg, rgba(24, 34, 52, 0.92) 0%, rgba(12, 18, 30, 0.98) 100%);
-          border: 1px solid rgba(148, 163, 184, 0.2); border-top-color: rgba(255, 255, 255, 0.12);
-          border-radius: 3px; padding: 4px 2px; text-align: center; font-size: 9px; color: #94a3b8;
-          box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+          background: #121723;
+          border: 1px solid #1e273a;
+          border-radius: 6px; padding: 4px 2px; text-align: center; font-size: 9px; color: #94a3b8;
           display: flex; flex-direction: column; gap: 1px;
         }
-        .al-step-pill.active { border-color: #fbbf24; background: linear-gradient(180deg, rgba(245, 158, 11, 0.24), rgba(120, 53, 15, 0.42)); color: #fde68a; }
+        .al-step-pill.active { border-color: #fbbf24; background: rgba(245, 158, 11, 0.14); color: #fde68a; }
         .al-step-pill strong { font-size: 9.5px; color: #f8fafc; }
         .al-log-row {
-          background: linear-gradient(180deg, rgba(22, 31, 48, 0.9) 0%, rgba(12, 18, 30, 0.96) 100%);
-          padding: 6px 8px; border-radius: 3px;
-          border: 1px solid rgba(148, 163, 184, 0.2); border-top-color: rgba(255, 255, 255, 0.1);
-          box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+          background: #10141e;
+          padding: 6px 8px; border-radius: 6px;
+          border: 1px solid #1b2233;
           display: flex; flex-wrap: wrap; gap: 4px; justify-content: space-between; align-items: center; font-size: 10px;
         }
-        .al-notify { display: none; padding: 5px 8px; border-radius: 3px; font-size: 10px; font-weight: 600; text-align: center; }
-        .al-notify.success { display: block; background: rgba(16,185,129,0.18); color: #34d399; border: 1px solid rgba(16,185,129,0.45); }
-        .al-notify.error { display: block; background: rgba(244,63,94,0.18); color: #fda4af; border: 1px solid rgba(244,63,94,0.45); }
+        .al-notify { display: none; padding: 5px 8px; border-radius: 6px; font-size: 10px; font-weight: 600; text-align: center; }
+        .al-notify.success { display: block; background: rgba(16,185,129,0.14); color: #34d399; border: 1px solid rgba(16,185,129,0.4); }
+        .al-notify.error { display: block; background: rgba(244,63,94,0.14); color: #fda4af; border: 1px solid rgba(244,63,94,0.4); }
 
         .al-tm-card-head {
           position: relative; display: flex; align-items: center; justify-content: space-between; gap: 6px;
-          background: linear-gradient(180deg, rgba(30, 41, 59, 0.95) 0%, rgba(16, 22, 36, 0.98) 100%);
-          border: 1px solid rgba(148, 163, 184, 0.26); border-top-color: rgba(255, 255, 255, 0.18);
-          border-radius: 3px 3px 0 0; padding: 7px 9px; overflow: hidden;
-          box-shadow: 0 4px 10px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+          background: #0f141f;
+          border: 1px solid #1b2233;
+          border-radius: 8px 8px 0 0; padding: 7px 9px; overflow: hidden;
         }
-        .al-tm-card-head::before {
-          content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
-          background: linear-gradient(90deg, #38bdf8 0%, #34d399 35%, #a855f7 70%, #fbbf24 100%);
-          opacity: 0.92;
-        }
-        .al-tm-brand-badge {
-          width: 21px; height: 21px; border-radius: 3px;
-          background: linear-gradient(180deg, rgba(56,189,248,0.28), rgba(168,85,247,0.26));
-          border: 1px solid rgba(56,189,248,0.55); border-top-color: rgba(186, 230, 253, 0.45);
-          box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.22);
-          display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-        }
+        .al-tm-card-head::before { display: none; }
+        .al-tm-brand-badge { display: none; }
         .al-tag-sq {
           display: inline-flex; align-items: center; gap: 3px;
-          padding: 2px 6px; border-radius: 2px;
-          border: 1px solid rgba(148,163,184,0.26); border-top-color: rgba(255,255,255,0.16);
-          background: linear-gradient(180deg, rgba(30, 41, 59, 0.85) 0%, rgba(15, 23, 42, 0.95) 100%);
-          box-shadow: 0 2px 4px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.1);
+          padding: 2px 6px; border-radius: 4px;
+          border: 1px solid #222b3e;
+          background: #141a28;
           font-size: 8.5px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums;
         }
         .al-tm-subtabs {
           display: flex; flex-wrap: nowrap; align-items: center; gap: 4px;
           overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch;
           overscroll-behavior-x: contain; overscroll-behavior: contain;
-          touch-action: pan-x; scrollbar-width: thin; scrollbar-color: rgba(56, 189, 248, 0.45) transparent;
-          background: linear-gradient(180deg, #070a13 0%, #0d1322 100%);
-          border: 1px solid rgba(148, 163, 184, 0.22); border-top: none;
-          border-radius: 0 0 3px 3px; margin-bottom: 2px; padding: 5px 5px;
-          box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.72), 0 4px 10px rgba(0, 0, 0, 0.45);
+          touch-action: pan-x; scrollbar-width: thin; scrollbar-color: rgba(56, 189, 248, 0.35) transparent;
+          background: #0a0e16;
+          border: 1px solid #1b2233; border-top: none;
+          border-radius: 0 0 8px 8px; margin-bottom: 2px; padding: 5px;
         }
         .al-tm-subtabs::-webkit-scrollbar { height: 2px; }
         .al-tm-subtabs::-webkit-scrollbar-track { background: transparent; }
-        .al-tm-subtabs::-webkit-scrollbar-thumb { background: linear-gradient(90deg, #34d399, #38bdf8, #a855f7); border-radius: 2px; }
+        .al-tm-subtabs::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.45); border-radius: 2px; }
         .al-tm-subtab {
           flex: 0 0 auto; padding: 5px 9px;
-          background: linear-gradient(180deg, rgba(32, 43, 64, 0.94) 0%, rgba(15, 22, 36, 0.98) 100%);
-          border: 1px solid rgba(148, 163, 184, 0.24); border-top-color: rgba(255, 255, 255, 0.14);
-          border-radius: 3px; color: #94a3b8; font-size: 9.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
-          box-shadow: 0 2px 0 #050811, 0 3px 6px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-          touch-action: manipulation; transition: color 0.14s, border-color 0.14s, background 0.14s, transform 0.1s, box-shadow 0.14s;
+          background: #121723;
+          border: 1px solid #1e273a;
+          border-radius: 6px; color: #94a3b8; font-size: 9.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
+          touch-action: manipulation; transition: color 0.14s, border-color 0.14s, background 0.14s, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
           display: inline-flex; align-items: center; justify-content: center; gap: 4px;
         }
-        .al-tm-subtab:hover { color: #f8fafc; border-color: rgba(148, 163, 184, 0.42); }
-        .al-tm-subtab:active, .al-tm-subtab.al-pushed { transform: translateY(1.5px); box-shadow: 0 0 0 #050811, inset 0 2px 4px rgba(0, 0, 0, 0.75); }
+        .al-tm-subtab:hover { color: #f8fafc; border-color: #334155; }
+        .al-tm-subtab:active, .al-tm-subtab.al-pushed { transform: scale(0.94); }
         .al-tm-subtab.active {
-          font-weight: 800; color: #ffffff; transform: translateY(1px);
-          border-top-color: rgba(2, 6, 23, 0.68);
-          box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.64), 0 1px 0 rgba(255, 255, 255, 0.08);
+          font-weight: 800; color: #ffffff;
         }
         .al-tm-seg {
           display: inline-flex; align-items: center; gap: 3px; padding: 3px;
-          background: linear-gradient(180deg, #060a12 0%, #0c1220 100%);
-          border: 1px solid rgba(148, 163, 184, 0.22); border-top-color: rgba(0, 0, 0, 0.85);
-          box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.68), 0 1px 0 rgba(255, 255, 255, 0.06);
-          border-radius: 3px; flex: 1 1 130px; min-width: 0;
+          background: #0a0e16;
+          border: 1px solid #1b2233;
+          border-radius: 6px; flex: 1 1 130px; min-width: 0;
         }
         .al-tm-seg-btn {
           flex: 1 1 auto; height: 23px; padding: 0 7px; font-size: 9.5px; font-weight: 700;
-          background: linear-gradient(180deg, rgba(28, 38, 58, 0.85) 0%, rgba(14, 20, 34, 0.94) 100%);
-          border: 1px solid rgba(148, 163, 184, 0.18); color: #94a3b8; border-radius: 2px;
-          cursor: pointer; white-space: nowrap; min-width: 0; transition: all 0.12s;
-          box-shadow: 0 1px 0 #050811, 0 2px 4px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+          background: transparent;
+          border: 1px solid transparent; color: #94a3b8; border-radius: 4px;
+          cursor: pointer; white-space: nowrap; min-width: 0; transition: all 0.16s cubic-bezier(0.34, 1.56, 0.64, 1);
           display: inline-flex; align-items: center; justify-content: center; touch-action: manipulation;
         }
-        .al-tm-seg-btn:hover { color: #e2e8f0; border-color: rgba(148, 163, 184, 0.35); }
-        .al-tm-seg-btn:active, .al-tm-seg-btn.al-pushed { transform: translateY(1px); box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.75); }
+        .al-tm-seg-btn:hover { color: #e2e8f0; }
+        .al-tm-seg-btn:active, .al-tm-seg-btn.al-pushed { transform: scale(0.94); }
         .al-tm-seg-btn.active {
-          background: linear-gradient(180deg, rgba(16, 36, 72, 0.98) 0%, rgba(26, 56, 106, 0.95) 100%);
-          border-color: rgba(96, 165, 250, 0.56); border-top-color: rgba(2, 6, 23, 0.72);
-          color: #ffffff; transform: translateY(1px);
-          box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.62), 0 1px 0 rgba(255, 255, 255, 0.08);
+          background: #172033;
+          border-color: rgba(56, 189, 248, 0.45);
+          color: #ffffff;
         }
         .al-tm-stake-hero {
           position: relative; overflow: hidden;
-          background: linear-gradient(180deg, rgba(30, 41, 59, 0.96) 0%, rgba(15, 23, 42, 0.98) 55%, rgba(9, 13, 24, 1) 100%);
-          border: 1px solid rgba(148, 163, 184, 0.28); border-top-color: rgba(255, 255, 255, 0.2);
-          box-shadow: 0 6px 16px rgba(0, 0, 0, 0.65), 0 1px 3px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 -2px 0 rgba(0, 0, 0, 0.55);
-          border-radius: 3px; padding: 9px 10px;
+          background: #10141e;
+          border: 1px solid #1b2233;
+          border-radius: 8px; padding: 9px 10px;
         }
-        .al-tm-prism-line {
-          position: absolute; top: 0; left: 0; right: 0; height: 2px;
-          background: linear-gradient(90deg, #34d399 0%, #38bdf8 40%, #a855f7 75%, #fbbf24 100%);
-          opacity: 0.92;
-        }
+        .al-tm-prism-line { display: none; }
         .al-tm-quick-row {
           display: flex; flex-wrap: nowrap; align-items: center; gap: 4px;
           overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch;
           overscroll-behavior-x: contain; overscroll-behavior: contain;
-          touch-action: pan-x; scrollbar-width: thin; scrollbar-color: rgba(50, 171, 65, 0.45) transparent;
+          touch-action: pan-x; scrollbar-width: thin; scrollbar-color: rgba(16, 185, 129, 0.4) transparent;
           padding-bottom: 3px;
         }
         .al-tm-quick-row::-webkit-scrollbar { height: 2px; }
         .al-tm-quick-row::-webkit-scrollbar-track { background: transparent; }
-        .al-tm-quick-row::-webkit-scrollbar-thumb { background: linear-gradient(90deg, rgba(50, 171, 65, 0.55), rgba(56, 189, 248, 0.45)); border-radius: 2px; }
+        .al-tm-quick-row::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.4); border-radius: 2px; }
         .al-tm-quick-row > button { flex: 0 0 auto; min-width: 68px; }
         .al-tm-box {
-          background: linear-gradient(180deg, rgba(26, 36, 55, 0.94) 0%, rgba(13, 19, 32, 0.98) 100%);
-          border: 1px solid rgba(148, 163, 184, 0.24); border-top-color: rgba(255, 255, 255, 0.16);
-          border-radius: 3px; font-variant-numeric: tabular-nums;
-          box-shadow: 0 5px 12px rgba(0, 0, 0, 0.58), 0 1px 2px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 -2px 0 rgba(0, 0, 0, 0.5);
+          background: #10141e;
+          border: 1px solid #1b2233;
+          border-radius: 8px; font-variant-numeric: tabular-nums;
         }
         .al-tm-hero-card {
           position: relative; overflow: hidden;
-          background: linear-gradient(180deg, rgba(30, 41, 59, 0.96) 0%, rgba(14, 20, 34, 0.98) 60%, rgba(9, 13, 24, 1) 100%);
-          border: 1px solid rgba(148, 163, 184, 0.28); border-top-color: rgba(255, 255, 255, 0.2);
-          border-radius: 3px; padding: 9px 10px; font-variant-numeric: tabular-nums;
-          box-shadow: 0 6px 16px rgba(0, 0, 0, 0.64), inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 -2px 0 rgba(0, 0, 0, 0.55);
+          background: #10141e;
+          border: 1px solid #1b2233;
+          border-radius: 8px; padding: 9px 10px; font-variant-numeric: tabular-nums;
         }
         .al-tm-tile {
-          background: linear-gradient(180deg, rgba(24, 33, 52, 0.94) 0%, rgba(12, 18, 30, 0.98) 100%);
-          border: 1px solid rgba(148, 163, 184, 0.22); border-top-color: rgba(255, 255, 255, 0.14);
-          border-radius: 3px; padding: 6px 8px; min-width: 0;
-          box-shadow: 0 3px 8px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 -2px 0 rgba(0, 0, 0, 0.45);
-          transition: border-color 0.14s, box-shadow 0.14s; font-variant-numeric: tabular-nums;
+          background: #121723;
+          border: 1px solid #1e273a;
+          border-radius: 6px; padding: 6px 8px; min-width: 0;
+          transition: border-color 0.14s; font-variant-numeric: tabular-nums;
         }
         .al-tm-tile:focus-within {
-          border-color: rgba(56, 189, 248, 0.68);
-          box-shadow: 0 3px 10px rgba(56, 189, 248, 0.2), inset 0 1px 0 rgba(186, 230, 253, 0.22), inset 0 -2px 0 rgba(0, 0, 0, 0.45);
+          border-color: rgba(56, 189, 248, 0.58);
         }
         .al-tm-tile-input {
-          width: 100%; background: rgba(4, 8, 18, 0.55); border: 1px solid rgba(148, 163, 184, 0.16);
-          border-radius: 2px; color: #f8fafc;
+          width: 100%; background: #0a0e16; border: 1px solid #1e273a;
+          border-radius: 4px; color: #f8fafc;
           font-weight: 800; font-size: 12px; font-variant-numeric: tabular-nums;
           outline: none; padding: 2px 5px; margin-top: 3px;
-          box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.65);
         }
         .al-tm-tile-val {
           display: block; font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums;
           margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
         }
         .al-tm-preset {
-          padding: 5px 4px; border-radius: 3px; font-size: 10px; font-weight: 800;
+          padding: 5px 4px; border-radius: 6px; font-size: 10px; font-weight: 800;
           font-variant-numeric: tabular-nums; cursor: pointer;
-          border: 1px solid rgba(148, 163, 184, 0.24); border-top-color: rgba(255, 255, 255, 0.14);
-          background: linear-gradient(180deg, rgba(30, 41, 59, 0.94) 0%, rgba(14, 20, 34, 0.98) 100%); color: #cbd5e1;
-          box-shadow: 0 2px 0 #050811, 0 3px 6px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.11);
-          transition: all 0.12s;
+          border: 1px solid #1e273a;
+          background: #121723; color: #cbd5e1;
+          transition: all 0.16s cubic-bezier(0.34, 1.56, 0.64, 1);
         }
-        .al-tm-preset:hover { border-color: rgba(96, 165, 250, 0.45); color: #ffffff; }
-        .al-tm-preset:active, .al-tm-preset.al-pushed { transform: translateY(1.5px); box-shadow: 0 0 0 #050811, inset 0 2px 4px rgba(0, 0, 0, 0.78); }
+        .al-tm-preset:hover { border-color: rgba(56, 189, 248, 0.45); color: #ffffff; }
+        .al-tm-preset:active, .al-tm-preset.al-pushed { transform: scale(0.94); }
         .al-tm-preset.active {
-          border-color: rgba(16, 185, 129, 0.6); border-top-color: rgba(2, 6, 23, 0.72);
-          background: linear-gradient(180deg, rgba(6, 78, 59, 0.6) 0%, rgba(16, 185, 129, 0.28) 100%); color: #6ee7b7;
-          transform: translateY(1px);
-          box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.64), 0 1px 0 rgba(255, 255, 255, 0.08);
+          border-color: rgba(16, 185, 129, 0.55);
+          background: rgba(16, 185, 129, 0.14); color: #6ee7b7;
         }
         .al-tm-cta-amber {
-          padding: 8px 10px; border-radius: 3px;
-          background: linear-gradient(180deg, #fbbf24 0%, #f59e0b 55%, #d97706 100%);
-          border: 1px solid rgba(217, 119, 6, 0.85); border-top-color: rgba(254, 243, 199, 0.75); color: #090d16;
+          padding: 8px 10px; border-radius: 6px;
+          background: #f59e0b;
+          border: 1px solid rgba(251, 191, 36, 0.65); color: #090d16;
           font-weight: 900; font-size: 10.5px; letter-spacing: 0.35px; cursor: pointer;
-          box-shadow: 0 3px 0 #78350f, 0 5px 10px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.42);
-          transition: filter 0.14s, transform 0.1s;
+          transition: filter 0.14s, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
         }
-        .al-tm-cta-amber:hover { filter: brightness(1.05); }
-        .al-tm-cta-amber:active { transform: translateY(2px); box-shadow: 0 1px 0 #78350f, inset 0 2px 4px rgba(120, 53, 15, 0.45); }
+        .al-tm-cta-amber:hover { filter: brightness(1.06); }
+        .al-tm-cta-amber:active { transform: scale(0.95); }
         .al-tm-accent-cyan, .al-tm-accent-emerald, .al-tm-accent-violet, .al-tm-accent-amber, .al-tm-accent-sky, .al-tm-accent-rose {
           position: relative; overflow: hidden;
         }
         .al-tm-accent-cyan::before, .al-tm-accent-emerald::before, .al-tm-accent-violet::before, .al-tm-accent-amber::before, .al-tm-accent-sky::before, .al-tm-accent-rose::before {
-          content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; opacity: 0.72;
+          display: none;
         }
-        .al-tm-accent-cyan::before { background: linear-gradient(90deg, #0ea5e9, #38bdf8); }
-        .al-tm-accent-emerald::before { background: linear-gradient(90deg, #059669, #34d399); }
-        .al-tm-accent-violet::before { background: linear-gradient(90deg, #7c3aed, #a78bfa); }
-        .al-tm-accent-amber::before { background: linear-gradient(90deg, #d97706, #fbbf24); }
-        .al-tm-accent-sky::before { background: linear-gradient(90deg, #2563eb, #60a5fa); }
-        .al-tm-accent-rose::before { background: linear-gradient(90deg, #e11d48, #fb7185); }
         .al-tm-lbl {
           font-size: 8px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px;
           color: #64748b; display: block;
@@ -12721,10 +12762,9 @@
         .al-tm-steps-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(22px, 1fr)); gap: 4px; }
         .al-tm-step {
           position: relative; overflow: visible;
-          height: 26px; border-radius: 3px;
-          border: 1px solid rgba(148, 163, 184, 0.24);
-          background: rgba(30, 41, 59, 0.78); color: #94a3b8;
-          box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+          height: 26px; border-radius: 6px;
+          border: 1px solid #1e273a;
+          background: #141a28; color: #94a3b8;
           display: flex; align-items: center; justify-content: center;
           font-size: 9.5px; font-weight: 800; min-width: 0; font-variant-numeric: tabular-nums;
           transition: background 0.14s, border-color 0.14s, color 0.14s;
@@ -12754,38 +12794,32 @@
           animation-play-state: paused;
         }
         .al-tm-goal-bar {
-          background: linear-gradient(180deg, rgba(16, 22, 36, 0.94) 0%, rgba(10, 14, 24, 0.98) 100%);
-          border: 1px solid rgba(148, 163, 184, 0.22);
-          border-radius: 3px; padding: 6px 8px;
+          background: #10141e;
+          border: 1px solid #1b2233;
+          border-radius: 6px; padding: 6px 8px;
         }
         .al-tm-v2-toggle {
           display: flex; align-items: center; gap: 6px; background: transparent; border: none; padding: 0; cursor: pointer;
         }
         .al-tm-v2-pill {
-          width: 30px; height: 16px; border-radius: 999px; background: #334155; padding: 2px;
+          width: 30px; height: 16px; border-radius: 999px; background: #1e273a; padding: 2px;
           display: inline-flex; align-items: center; justify-content: flex-start; transition: background 0.16s;
         }
         .al-tm-v2-pill span { width: 12px; height: 12px; border-radius: 50%; background: #ffffff; display: block; }
         .al-tm-v2-toggle.on-amber .al-tm-v2-pill { background: #f59e0b; justify-content: flex-end; }
         .al-tm-v2-toggle.on-rose .al-tm-v2-pill { background: #f43f5e; justify-content: flex-end; }
         .al-tm-step.win {
-          border: 1px solid rgba(255, 255, 255, 0.18);
-          background: #32ab41; color: #ffffff;
-          box-shadow: 0 2px 6px rgba(0, 0, 0, 0.32);
-          text-shadow: 0 1px 1px rgba(0, 0, 0, 0.22);
+          border: 1px solid rgba(52, 211, 153, 0.45);
+          background: #16a34a; color: #ffffff;
         }
         .al-tm-step.loss {
-          border: 1px solid rgba(255, 255, 255, 0.18);
-          background: #f3392c; color: #ffffff;
-          box-shadow: 0 2px 6px rgba(0, 0, 0, 0.32);
-          text-shadow: 0 1px 1px rgba(0, 0, 0, 0.22);
+          border: 1px solid rgba(251, 113, 133, 0.45);
+          background: #dc2626; color: #ffffff;
         }
         .al-tm-step.cur {
-          border: 1px solid rgba(255, 255, 255, 0.9);
-          background: #ffffff; color: #0b1120;
+          border: 1px solid #fbbf24;
+          background: #f8fafc; color: #0c1017;
           font-weight: 900;
-          box-shadow: 0 2px 6px rgba(0, 0, 0, 0.32);
-          text-shadow: none;
         }
         .al-tm-kpi6 {
           display: flex; flex-direction: column; gap: 5px;
@@ -12796,110 +12830,98 @@
         }
         .al-tm-kpi6-row > div {
           min-width: 0; overflow: hidden;
-          padding: 6px 8px; border-radius: 3px;
-          background: linear-gradient(180deg, rgba(26, 36, 55, 0.95) 0%, rgba(13, 19, 32, 0.98) 100%);
-          border: 1px solid rgba(148, 163, 184, 0.24); border-top-color: rgba(255, 255, 255, 0.16);
-          box-shadow: 0 4px 9px rgba(0, 0, 0, 0.54), inset 0 1px 0 rgba(255, 255, 255, 0.11), inset 0 -2px 0 rgba(0, 0, 0, 0.48);
+          padding: 6px 8px; border-radius: 6px;
+          background: #10141e;
+          border: 1px solid #1b2233;
         }
         .al-tm-kpi6-row > div strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
         .al-tm-select-clean {
           max-width: 100%; min-width: 0;
-          background: linear-gradient(180deg, #070b14 0%, #0e1628 100%);
-          border: 1px solid rgba(56, 189, 248, 0.38); border-radius: 3px;
+          background: #0a0e16;
+          border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 6px;
           color: #f8fafc; font-size: 11px; font-weight: 800; padding: 2px 5px; margin-top: 2px; outline: none;
-          box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.65);
         }
         .al-tm-select-clean option { background: #0f172a; color: #f8fafc; }
         .al-tm-counter-bar {
           display: flex; align-items: center; justify-content: space-between; gap: 8px;
-          background: linear-gradient(180deg, rgba(26, 36, 55, 0.95) 0%, rgba(13, 19, 32, 0.98) 100%);
-          border: 1px solid rgba(148, 163, 184, 0.24); border-top-color: rgba(255, 255, 255, 0.16);
-          box-shadow: 0 4px 10px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.11), inset 0 -2px 0 rgba(0, 0, 0, 0.45);
-          border-radius: 3px; padding: 5px 8px;
+          background: #10141e;
+          border: 1px solid #1b2233;
+          border-radius: 6px; padding: 5px 8px;
         }
         .al-tm-cnt-btn {
-          height: 24px; min-width: 34px; border-radius: 3px; font-size: 10.5px; font-weight: 800;
+          height: 24px; min-width: 34px; border-radius: 6px; font-size: 10.5px; font-weight: 800;
           cursor: pointer; display: inline-flex; align-items: center; justify-content: center; touch-action: manipulation;
-          border: 1px solid rgba(148, 163, 184, 0.3); border-top-color: rgba(255, 255, 255, 0.16);
-          background: linear-gradient(180deg, rgba(34, 46, 68, 0.94) 0%, rgba(16, 23, 38, 0.98) 100%); color: #cbd5e1;
-          box-shadow: 0 2px 0 #050811, 0 3px 5px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.14);
-          transition: background 0.08s, border-color 0.08s, color 0.08s, box-shadow 0.08s, transform 0.08s;
+          border: 1px solid #222b3e;
+          background: #141a28; color: #cbd5e1;
+          transition: background 0.12s, border-color 0.12s, color 0.12s, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
         }
         .al-tm-cnt-btn:hover {
-          border-color: rgba(148, 163, 184, 0.48); color: #ffffff;
-          background: linear-gradient(180deg, rgba(42, 56, 82, 0.96) 0%, rgba(20, 29, 46, 0.98) 100%);
+          border-color: #384661; color: #ffffff;
+          background: #192132;
         }
         .al-tm-cnt-btn.up, .al-tm-cnt-btn.dn {
-          border: 1px solid rgba(148, 163, 184, 0.3); border-top-color: rgba(255, 255, 255, 0.16);
-          background: linear-gradient(180deg, rgba(34, 46, 68, 0.94) 0%, rgba(16, 23, 38, 0.98) 100%); color: #cbd5e1;
+          border: 1px solid #222b3e;
+          background: #141a28; color: #cbd5e1;
         }
         .al-tm-cnt-btn:active, .al-tm-cnt-btn.al-pushed {
-          transform: translateY(2px);
-          background: linear-gradient(180deg, #0b1120 0%, #162035 100%);
-          border-color: rgba(96, 165, 250, 0.52); border-top-color: rgba(2, 6, 23, 0.9);
+          transform: scale(0.92);
+          background: #0a0e16;
+          border-color: rgba(56, 189, 248, 0.5);
           color: #ffffff;
-          box-shadow: 0 0 0 #050811, inset 0 2px 4px rgba(0, 0, 0, 0.8);
         }
         .al-tm-feed-row {
           display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px;
           font-size: 9.5px; padding: 5px 8px;
-          background: linear-gradient(180deg, rgba(24, 33, 52, 0.92) 0%, rgba(12, 18, 30, 0.96) 100%);
-          border: 1px solid rgba(148, 163, 184, 0.2); border-top-color: rgba(255, 255, 255, 0.1);
-          box-shadow: 0 2px 5px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-          border-radius: 3px;
+          background: #10141e;
+          border: 1px solid #1b2233;
+          border-radius: 6px;
         }
         .al-tm-switch-orb {
           position: relative; width: 38px; height: 38px; border-radius: 50%; flex-shrink: 0;
-          background: linear-gradient(180deg, #1c2438 0%, #101624 55%, #0a0e18 100%);
-          border: 2px solid rgba(217, 119, 6, 0.65);
+          background: #10141e;
+          border: 1.5px solid rgba(245, 158, 11, 0.65);
           color: #fbbf24; cursor: pointer;
           display: flex; align-items: center; justify-content: center; touch-action: manipulation;
-          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65), inset 0 1px 1px rgba(255, 255, 255, 0.16);
-          transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s, box-shadow 0.2s, color 0.2s;
+          transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.2s, color 0.2s;
         }
         .al-tm-switch-orb.compact { width: 34px; height: 34px; }
         .al-tm-switch-orb.mode-buysell {
-          border-color: rgba(217, 119, 6, 0.68); color: #fbbf24;
-          box-shadow: 0 0 10px rgba(245, 158, 11, 0.2), inset 0 1px 1px rgba(255, 255, 255, 0.18);
+          border-color: rgba(245, 158, 11, 0.68); color: #fbbf24;
         }
         .al-tm-switch-orb.mode-winloss {
           border-color: rgba(56, 189, 248, 0.62); color: #7dd3fc;
-          box-shadow: 0 0 10px rgba(56, 189, 248, 0.2), inset 0 1px 1px rgba(255, 255, 255, 0.18);
         }
-        .al-tm-switch-orb:hover { transform: scale(1.05); }
+        .al-tm-switch-orb:hover { transform: scale(1.06); }
         .al-tm-switch-orb:hover .al-orb-icon { transform: rotate(180deg); }
         .al-tm-switch-orb:active { transform: scale(0.92); }
         .al-orb-halo {
           position: absolute; inset: -4px; border-radius: 50%; pointer-events: none;
-          border: 1.5px solid rgba(217, 119, 6, 0.3);
+          border: 1px solid rgba(245, 158, 11, 0.28);
           animation: alOrbHaloPulse 2.2s ease-in-out infinite;
         }
-        .al-orb-halo.cyan { border-color: rgba(56, 189, 248, 0.32); }
+        .al-orb-halo.cyan { border-color: rgba(56, 189, 248, 0.3); }
         .al-orb-icon {
           display: inline-flex; align-items: center; justify-content: center;
           transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
           position: relative; z-index: 1;
         }
         .al-tm-btn-sec {
-          padding: 7px 9px; border-radius: 3px;
-          background: linear-gradient(180deg, rgba(32, 43, 64, 0.94) 0%, rgba(15, 22, 36, 0.98) 100%);
-          border: 1px solid rgba(148, 163, 184, 0.26); border-top-color: rgba(255, 255, 255, 0.16); color: #e2e8f0;
-          box-shadow: 0 2px 0 #050811, 0 4px 8px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+          padding: 7px 9px; border-radius: 6px;
+          background: #141a28;
+          border: 1px solid #222b3e; color: #e2e8f0;
           font-size: 10px; font-weight: 800; cursor: pointer; text-align: center;
-          touch-action: manipulation; transition: filter 0.14s, border-color 0.14s, transform 0.1s;
+          touch-action: manipulation; transition: filter 0.14s, border-color 0.14s, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
         }
-        .al-tm-btn-sec:hover { border-color: rgba(148, 163, 184, 0.48); filter: brightness(1.06); }
-        .al-tm-btn-sec:active, .al-tm-btn-sec.al-pushed { transform: translateY(1.5px); box-shadow: 0 0 0 #050811, inset 0 2px 4px rgba(0, 0, 0, 0.78) !important; filter: brightness(0.95); }
+        .al-tm-btn-sec:hover { border-color: #384661; filter: brightness(1.06); }
+        .al-tm-btn-sec:active, .al-tm-btn-sec.al-pushed { transform: scale(0.95); filter: brightness(0.95); }
         .al-tm-btn-sec.glow {
-          border-color: rgba(16, 185, 129, 0.56); border-top-color: rgba(167, 243, 208, 0.34);
-          background: linear-gradient(180deg, rgba(16, 185, 129, 0.24) 0%, rgba(6, 78, 59, 0.5) 100%); color: #6ee7b7;
-          box-shadow: 0 2px 0 #032e22, 0 4px 8px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(167, 243, 208, 0.2);
+          border-color: rgba(16, 185, 129, 0.52);
+          background: rgba(16, 185, 129, 0.16); color: #6ee7b7;
         }
         .al-tm-table-wrap {
           overflow: auto; max-height: 195px;
-          border: 1px solid rgba(148, 163, 184, 0.24); border-top-color: rgba(255, 255, 255, 0.14); border-radius: 3px;
-          background: linear-gradient(180deg, rgba(16, 23, 38, 0.96) 0%, rgba(9, 13, 24, 0.99) 100%);
-          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+          border: 1px solid #1b2233; border-radius: 6px;
+          background: #0c1017;
           overscroll-behavior: contain; touch-action: pan-x pan-y; -webkit-overflow-scrolling: touch;
         }
         .al-tm-table {
@@ -12907,31 +12929,30 @@
         }
         .al-tm-table th {
           padding: 6px 7px; font-size: 8px; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.4px;
-          border-bottom: 1px solid rgba(148, 163, 184, 0.2); background: linear-gradient(180deg, rgba(24, 34, 52, 0.98) 0%, rgba(12, 18, 30, 0.98) 100%); text-align: left;
+          border-bottom: 1px solid #1b2233; background: #10141e; text-align: left;
           position: sticky; top: 0; z-index: 1;
         }
         .al-tm-table td {
-          padding: 5px 7px; border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+          padding: 5px 7px; border-bottom: 1px solid rgba(148, 163, 184, 0.08);
         }
         .al-tm-table tbody tr[data-push-stake]:hover {
-          background: rgba(56, 189, 248, 0.12);
+          background: rgba(56, 189, 248, 0.1);
         }
         .al-tm-cal-cell {
-          height: 38px; padding: 3px 4px; border-radius: 2px;
-          border: 1px solid rgba(148,163,184,0.2); border-top-color: rgba(255,255,255,0.12);
-          background: linear-gradient(180deg, rgba(24, 33, 52, 0.92) 0%, rgba(12, 18, 30, 0.98) 100%);
-          box-shadow: 0 2px 5px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.08);
+          height: 38px; padding: 3px 4px; border-radius: 6px;
+          border: 1px solid #1b2233;
+          background: #10141e;
           color: #64748b; display: flex; flex-direction: column; justify-content: space-between;
         }
         .al-tm-cal-cell.pos {
-          border-color: rgba(16,185,129,0.58); border-top-color: rgba(167,243,208,0.38);
-          background: linear-gradient(180deg, rgba(16,185,129,0.26) 0%, rgba(6,78,59,0.46) 100%); color: #e2e8f0;
+          border-color: rgba(16,185,129,0.5);
+          background: rgba(16,185,129,0.16); color: #e2e8f0;
         }
         .al-tm-cal-cell.neg {
-          border-color: rgba(244,63,94,0.58); border-top-color: rgba(254,205,211,0.35);
-          background: linear-gradient(180deg, rgba(244,63,94,0.26) 0%, rgba(136,19,55,0.46) 100%); color: #e2e8f0;
+          border-color: rgba(244,63,94,0.5);
+          background: rgba(244,63,94,0.16); color: #e2e8f0;
         }
-        .al-tm-cal-cell.empty { background: rgba(7, 11, 20, 0.45); border-color: rgba(148,163,184,0.08); box-shadow: none; }
+        .al-tm-cal-cell.empty { background: #0a0e16; border-color: rgba(27,34,51,0.5); }
 
         /* AUDIO BAR VISUALIZER & RESPONSIVE TOOLS FIT */
         .al-tools-vis { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; padding: 0 5px; border-radius: 2px; background: rgba(0,0,0,0.52); border: 1px solid rgba(255,255,255,0.12); box-shadow: inset 0 1px 2px rgba(0,0,0,0.6); }
@@ -13002,56 +13023,56 @@
         #aladdin-card.al-h-xs .al-fixed-dock { padding: 4px 6px; gap: 3px; }
 
         /* 6 VISUAL THEMES (preserving transparent Signal Viewfinder) */
-        #aladdin-card[data-al-theme="arcade"]:not(.al-signal-cam) { background: rgba(10, 8, 26, 0.96); border-color: rgba(34, 211, 238, 0.38); }
+        #aladdin-card[data-al-theme="arcade"]:not(.al-signal-cam) { background: rgba(12, 16, 23, 0.97); border-color: rgba(56, 189, 248, 0.36); }
         #aladdin-card[data-al-theme="arcade"] .al-header,
-        #aladdin-card[data-al-theme="arcade"] .al-nav-tabs { background: rgba(14, 10, 38, 0.96); }
+        #aladdin-card[data-al-theme="arcade"] .al-nav-tabs { background: #0f141f; }
         #aladdin-card[data-al-theme="arcade"] .al-nav-tab.active { color: #38bdf8; border-bottom-color: #38bdf8; background: rgba(56, 189, 248, 0.12); }
 
-        #aladdin-card[data-al-theme="zen"]:not(.al-signal-cam) { background: rgba(5, 20, 16, 0.96); border-color: rgba(16, 185, 129, 0.38); }
+        #aladdin-card[data-al-theme="zen"]:not(.al-signal-cam) { background: rgba(10, 18, 16, 0.97); border-color: rgba(16, 185, 129, 0.36); }
         #aladdin-card[data-al-theme="zen"] .al-header,
-        #aladdin-card[data-al-theme="zen"] .al-nav-tabs { background: rgba(6, 26, 20, 0.96); }
+        #aladdin-card[data-al-theme="zen"] .al-nav-tabs { background: #0d1715; }
         #aladdin-card[data-al-theme="zen"] .al-nav-tab.active { color: #34d399; border-bottom-color: #34d399; }
 
-        #aladdin-card[data-al-theme="cyberpunk"]:not(.al-signal-cam) { background: rgba(12, 6, 24, 0.96); border-color: rgba(56, 189, 248, 0.42); }
+        #aladdin-card[data-al-theme="cyberpunk"]:not(.al-signal-cam) { background: rgba(12, 16, 23, 0.97); border-color: rgba(56, 189, 248, 0.4); }
         #aladdin-card[data-al-theme="cyberpunk"] .al-header,
-        #aladdin-card[data-al-theme="cyberpunk"] .al-nav-tabs { background: rgba(18, 8, 34, 0.96); }
+        #aladdin-card[data-al-theme="cyberpunk"] .al-nav-tabs { background: #0f141f; }
         #aladdin-card[data-al-theme="cyberpunk"] .al-nav-tab.active { color: #38bdf8; border-bottom-color: #38bdf8; background: rgba(56, 189, 248, 0.12); }
 
-        #aladdin-card[data-al-theme="light"]:not(.al-signal-cam) { background: rgba(24, 34, 54, 0.96); border-color: rgba(56, 189, 248, 0.45); }
+        #aladdin-card[data-al-theme="light"]:not(.al-signal-cam) { background: rgba(20, 27, 40, 0.97); border-color: rgba(56, 189, 248, 0.4); }
         #aladdin-card[data-al-theme="light"] .al-header,
-        #aladdin-card[data-al-theme="light"] .al-nav-tabs { background: rgba(30, 41, 59, 0.96); }
+        #aladdin-card[data-al-theme="light"] .al-nav-tabs { background: #161e2e; }
         #aladdin-card[data-al-theme="light"] .al-nav-tab.active { color: #7dd3fc; border-bottom-color: #f59e0b; }
 
-        #aladdin-card[data-al-theme="gold"]:not(.al-signal-cam) { background: rgba(18, 14, 7, 0.96); border-color: rgba(251, 191, 36, 0.45); }
+        #aladdin-card[data-al-theme="gold"]:not(.al-signal-cam) { background: rgba(16, 15, 11, 0.97); border-color: rgba(245, 158, 11, 0.4); }
         #aladdin-card[data-al-theme="gold"] .al-header,
-        #aladdin-card[data-al-theme="gold"] .al-nav-tabs { background: rgba(24, 18, 8, 0.96); }
+        #aladdin-card[data-al-theme="gold"] .al-nav-tabs { background: #14120c; }
         #aladdin-card[data-al-theme="gold"] .al-nav-tab.active { color: #fbbf24; border-bottom-color: #fbbf24; }
 
         /* FIREWORKS OVERLAY & HD P&L SHARE MODAL */
         #al-fireworks-overlay, #al-pnl-share-modal {
           position: fixed; inset: 0; z-index: 2147483647;
-          background: rgba(2, 6, 15, 0.88);
+          background: rgba(5, 8, 15, 0.88);
           display: flex; align-items: center; justify-content: center; padding: 14px;
           font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
         }
         .al-fw-card {
           position: relative; z-index: 2; width: 100%; max-width: 420px; max-height: 92vh; overflow-y: auto;
-          border-radius: 8px; padding: 16px;
-          text-align: center; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85); color: #f8fafc;
+          border-radius: 10px; padding: 16px;
+          text-align: center; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.78); color: #f8fafc;
         }
         .al-share-dialog {
           position: relative; z-index: 2; width: 100%; max-width: 640px; max-height: 92vh; overflow-y: auto;
-          background: #0c101a; border: 1px solid rgba(245, 158, 11, 0.38); border-radius: 10px;
+          background: #0c1017; border: 1px solid rgba(245, 158, 11, 0.38); border-radius: 10px;
           padding: 12px; display: flex; flex-direction: column; gap: 9px;
-          box-shadow: 0 24px 60px rgba(0, 0, 0, 0.9); color: #f8fafc;
+          box-shadow: 0 20px 50px rgba(0, 0, 0, 0.85); color: #f8fafc;
         }
 
         /* FULLSCREEN HEADER PEN + SCREENSHOT BUTTONS & PRO PEN STUDIO OVERLAY */
         #al-fs-pen-btn.al-pen-active {
-          background: linear-gradient(180deg, #065f46 0%, #047857 100%) !important;
-          border-color: #34d399 !important;
-          color: #ecfdf5 !important;
-          box-shadow: 0 0 10px rgba(52, 211, 153, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
+          background: rgba(16, 185, 129, 0.2) !important;
+          border-color: #10b981 !important;
+          color: #6ee7b7 !important;
+          box-shadow: 0 0 10px rgba(16, 185, 129, 0.35) !important;
         }
         #aladdin-board-backdrop {
           position: fixed; inset: 0; z-index: 2147483642; display: none; pointer-events: none;
@@ -13086,15 +13107,17 @@
         }
         .al-media-head {
           height: 24px; padding: 0 6px; display: flex; align-items: center; justify-content: space-between; gap: 6px;
-          background: linear-gradient(180deg, #162033 0%, #0d1424 100%);
-          border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+          background: #0f141f;
+          border-bottom: 1px solid #1b2233;
           color: #cbd5e1; font-size: 9.5px; font-weight: 700; cursor: move; touch-action: none; flex-shrink: 0;
         }
         .al-media-ctrl {
-          background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(148, 163, 184, 0.28);
-          color: #e2e8f0; border-radius: 3px; font-size: 8.5px; font-weight: 700; padding: 1px 5px; cursor: pointer;
+          background: #141a28; border: 1px solid #222b3e;
+          color: #e2e8f0; border-radius: 5px; font-size: 8.5px; font-weight: 700; padding: 1px 6px; cursor: pointer;
+          transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.14s, background 0.14s;
         }
-        .al-media-ctrl:hover { background: rgba(56, 189, 248, 0.22); border-color: rgba(56, 189, 248, 0.5); }
+        .al-media-ctrl:hover { background: rgba(56, 189, 248, 0.16); border-color: rgba(56, 189, 248, 0.45); }
+        .al-media-ctrl:active { transform: scale(0.94); }
         .al-media-body {
           flex: 1 1 0; min-height: 0; position: relative; display: flex; align-items: center; justify-content: center; background: #04070f;
         }
@@ -13118,15 +13141,15 @@
         #al-pen-text-editor {
           position: fixed; z-index: 2147483647; display: none; flex-direction: column; gap: 5px;
           min-width: 195px; max-width: min(300px, calc(100vw - 24px)); padding: 7px;
-          border-radius: 7px; background: rgba(10, 15, 28, 0.98);
-          border: 1px solid rgba(56, 189, 248, 0.55);
-          box-shadow: 0 14px 36px rgba(0, 0, 0, 0.85);
+          border-radius: 8px; background: #0c1017;
+          border: 1px solid rgba(56, 189, 248, 0.45);
+          box-shadow: 0 14px 36px rgba(0, 0, 0, 0.82);
           font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
         }
         #al-pen-text-editor.open { display: flex; }
         #al-pen-text-input {
           width: 100%; min-height: 46px; max-height: 120px; resize: vertical;
-          background: #050811; border: 1px solid rgba(148, 163, 184, 0.32); border-radius: 4px;
+          background: #0a0e16; border: 1px solid #1e273a; border-radius: 6px;
           color: #f8fafc; font-size: 12px; font-weight: 600; padding: 5px 7px; outline: none;
           box-sizing: border-box; font-family: inherit;
         }
@@ -13136,11 +13159,11 @@
           transform: translateX(-50%); z-index: 2147483645;
           display: none; flex-direction: column; gap: 5px;
           width: min(760px, calc(100vw - 14px)); max-width: calc(100vw - 14px);
-          box-sizing: border-box; padding: 6px 8px; border-radius: 9px;
-          background: linear-gradient(180deg, rgba(15, 22, 38, 0.96) 0%, rgba(7, 11, 20, 0.98) 100%);
-          backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-          border: 1px solid rgba(56, 189, 248, 0.38);
-          box-shadow: 0 14px 36px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+          box-sizing: border-box; padding: 6px 8px; border-radius: 10px;
+          background: rgba(12, 16, 23, 0.97);
+          backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+          border: 1px solid #1e273a;
+          box-shadow: 0 14px 36px rgba(0, 0, 0, 0.78);
           font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
           user-select: none; -webkit-user-select: none; touch-action: pan-x;
         }
@@ -13153,47 +13176,45 @@
           padding-bottom: 2px;
         }
         .al-pen-row::-webkit-scrollbar { height: 2.5px; }
-        .al-pen-row::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.35); border-radius: 2px; }
-        .al-pen-row::-webkit-scrollbar-thumb { background: linear-gradient(90deg, #38bdf8, #34d399, #fbbf24); border-radius: 2px; }
+        .al-pen-row::-webkit-scrollbar-track { background: #0a0e16; border-radius: 2px; }
+        .al-pen-row::-webkit-scrollbar-thumb { background: #38bdf8; border-radius: 2px; }
         .al-pen-drag {
           cursor: grab; color: #94a3b8; font-size: 11px; font-weight: 900; padding: 2px 5px;
           touch-action: none; flex-shrink: 0; letter-spacing: -1px; display: inline-flex; align-items: center;
-          background: rgba(30, 41, 59, 0.72); border-radius: 4px;
+          background: #141a28; border-radius: 5px;
         }
         .al-pen-drag:active { cursor: grabbing; color: #ffffff; }
         .al-pen-sep {
-          width: 1px; height: 18px; background: rgba(148, 163, 184, 0.24); flex-shrink: 0; margin: 0 2px;
+          width: 1px; height: 18px; background: #1e273a; flex-shrink: 0; margin: 0 2px;
         }
         .al-pen-tool-btn {
-          height: 26px; min-width: 26px; padding: 0 7px; border-radius: 5px; flex-shrink: 0;
-          border: 1px solid rgba(148, 163, 184, 0.26);
-          background: linear-gradient(180deg, rgba(30, 41, 59, 0.94) 0%, rgba(15, 23, 42, 0.98) 100%);
+          height: 26px; min-width: 26px; padding: 0 7px; border-radius: 6px; flex-shrink: 0;
+          border: 1px solid #222b3e;
+          background: #141a28;
           color: #cbd5e1; font-size: 10px; font-weight: 700; cursor: pointer;
           display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-          transition: transform 0.1s, border-color 0.12s, background 0.12s, color 0.12s;
+          transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.12s, background 0.12s, color 0.12s;
           white-space: nowrap;
         }
         .al-pen-tool-btn svg { width: 13px; height: 13px; flex-shrink: 0; }
-        .al-pen-tool-btn:hover { color: #ffffff; border-color: rgba(148, 163, 184, 0.45); }
-        .al-pen-tool-btn:active { transform: translateY(1px); }
+        .al-pen-tool-btn:hover { color: #ffffff; border-color: rgba(148, 163, 184, 0.45); background: #1a2233; }
+        .al-pen-tool-btn:active { transform: scale(0.94); }
         .al-pen-tool-btn.active {
-          background: linear-gradient(180deg, #0ea5e9 0%, #0369a1 100%);
-          border-color: #7dd3fc; color: #ffffff;
-          box-shadow: 0 0 9px rgba(56, 189, 248, 0.48);
+          background: rgba(56, 189, 248, 0.16);
+          border-color: #38bdf8; color: #7dd3fc;
         }
         .al-pen-tool-btn.warn-active {
-          background: linear-gradient(180deg, #d97706 0%, #b45309 100%);
-          border-color: #fcd34d; color: #ffffff;
-          box-shadow: 0 0 9px rgba(245, 158, 11, 0.48);
+          background: rgba(245, 158, 11, 0.16);
+          border-color: #f59e0b; color: #fbbf24;
         }
         .al-pen-tool-btn.board-active {
-          background: linear-gradient(180deg, #10b981 0%, #047857 100%);
-          border-color: #6ee7b7; color: #ffffff;
+          background: rgba(16, 185, 129, 0.16);
+          border-color: #10b981; color: #34d399;
         }
         .al-pen-dot {
           width: 17px; height: 17px; border-radius: 50%; flex-shrink: 0; cursor: pointer;
           border: 2px solid rgba(255, 255, 255, 0.3); padding: 0;
-          transition: transform 0.12s, border-color 0.12s, box-shadow 0.12s;
+          transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.12s, box-shadow 0.12s;
         }
         .al-pen-dot.active {
           transform: scale(1.16); border-color: #ffffff;
@@ -13205,13 +13226,13 @@
           position: fixed; top: max(10px, env(safe-area-inset-top)); left: 50%;
           transform: translate(-50%, -18px); opacity: 0; pointer-events: none;
           z-index: 2147483647; display: flex; align-items: center; gap: 7px;
-          max-width: calc(100vw - 24px); padding: 7px 13px; border-radius: 6px;
-          background: linear-gradient(180deg, rgba(14, 23, 42, 0.97) 0%, rgba(7, 12, 24, 0.99) 100%);
-          border: 1px solid rgba(52, 211, 153, 0.58);
-          box-shadow: 0 10px 28px rgba(0, 0, 0, 0.8), 0 0 16px rgba(16, 185, 129, 0.28);
+          max-width: calc(100vw - 24px); padding: 7px 13px; border-radius: 8px;
+          background: #0c1017;
+          border: 1px solid rgba(52, 211, 153, 0.52);
+          box-shadow: 0 10px 28px rgba(0, 0, 0, 0.78);
           color: #f8fafc; font-size: 11px; font-weight: 800; letter-spacing: 0.15px;
           font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-          transition: opacity 0.22s ease, transform 0.22s ease;
+          transition: opacity 0.22s ease, transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
           white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
         }
         #al-top-ss-toast.show { opacity: 1; transform: translate(-50%, 0); }
@@ -13219,7 +13240,7 @@
         /* FULLSCREEN SCREENSHOT STUDIO MODAL (STRICTLY ABOVE VIDEO STUDIO FOR GRAB FRAME) */
         #al-screenshot-studio {
           position: fixed; inset: 0; width: 100%; height: 100%; height: 100dvh; z-index: 2147483646;
-          background: rgba(3, 7, 16, 0.96);
+          background: rgba(6, 9, 15, 0.97);
           display: none; flex-direction: column;
           font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
           color: #f8fafc; user-select: none; -webkit-user-select: none;
@@ -13228,8 +13249,8 @@
         .al-ss-header {
           display: flex; align-items: center; justify-content: space-between; gap: 8px;
           padding: max(8px, env(safe-area-inset-top)) 12px 8px 12px;
-          background: linear-gradient(180deg, #111827 0%, #090e1a 100%);
-          border-bottom: 1px solid rgba(148, 163, 184, 0.22); flex-shrink: 0;
+          background: #0f141f;
+          border-bottom: 1px solid #1b2233; flex-shrink: 0;
         }
         .al-ss-subbar {
           display: none; align-items: center; justify-content: flex-start; gap: 6px; flex-wrap: nowrap;
@@ -13237,12 +13258,12 @@
           overflow-x: auto; overflow-y: hidden;
           touch-action: pan-x; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain;
           scrollbar-width: thin; scrollbar-color: rgba(56, 189, 248, 0.55) rgba(15, 23, 42, 0.35);
-          padding: 6px 10px; background: rgba(12, 18, 32, 0.97);
-          border-bottom: 1px solid rgba(148, 163, 184, 0.2); flex-shrink: 0;
+          padding: 6px 10px; background: #0c1017;
+          border-bottom: 1px solid #1b2233; flex-shrink: 0;
         }
         .al-ss-subbar::-webkit-scrollbar { height: 2.5px; }
-        .al-ss-subbar::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.4); }
-        .al-ss-subbar::-webkit-scrollbar-thumb { background: linear-gradient(90deg, #38bdf8, #34d399, #fbbf24); border-radius: 2px; }
+        .al-ss-subbar::-webkit-scrollbar-track { background: #0a0e16; }
+        .al-ss-subbar::-webkit-scrollbar-thumb { background: #38bdf8; border-radius: 2px; }
         .al-ss-subbar.active { display: flex; }
         .al-ss-stage {
           flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center;
@@ -13298,59 +13319,60 @@
         .al-ss-footer {
           display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px;
           padding: 9px 12px max(11px, env(safe-area-inset-bottom)) 12px;
-          background: linear-gradient(180deg, #0b1120 0%, #050811 100%);
-          border-top: 1px solid rgba(148, 163, 184, 0.22); flex-shrink: 0;
+          background: #0f141f;
+          border-top: 1px solid #1b2233; flex-shrink: 0;
         }
         .al-ss-action-btn {
-          height: 36px; border-radius: 6px; font-size: 11px; font-weight: 800; cursor: pointer;
-          border: 1px solid rgba(148, 163, 184, 0.28);
-          background: linear-gradient(180deg, rgba(32, 43, 64, 0.96) 0%, rgba(15, 22, 36, 0.99) 100%);
+          height: 36px; border-radius: 7px; font-size: 11px; font-weight: 800; cursor: pointer;
+          border: 1px solid #222b3e;
+          background: #141a28;
           color: #f8fafc; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-          box-shadow: 0 2px 0 #020617, inset 0 1px 0 rgba(255, 255, 255, 0.14);
-          transition: transform 0.1s, border-color 0.14s, background 0.14s;
+          transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.14s, background 0.14s;
         }
-        .al-ss-action-btn:active { transform: translateY(1.5px); }
+        .al-ss-action-btn:hover { background: #1a2233; border-color: #2c3852; }
+        .al-ss-action-btn:active { transform: scale(0.95); }
         .al-ss-action-btn.active {
-          background: linear-gradient(180deg, #0ea5e9 0%, #0369a1 100%);
-          border-color: #7dd3fc; color: #ffffff;
+          background: rgba(56, 189, 248, 0.16);
+          border-color: #38bdf8; color: #7dd3fc;
         }
         .al-ss-action-btn.primary {
-          background: linear-gradient(180deg, #10b981 0%, #047857 100%);
-          border-color: rgba(52, 211, 153, 0.65); color: #ffffff;
+          background: rgba(16, 185, 129, 0.18);
+          border-color: #10b981; color: #6ee7b7;
         }
         .al-ss-action-btn.share {
-          background: linear-gradient(180deg, rgba(139, 92, 246, 0.45) 0%, rgba(91, 33, 182, 0.65) 100%);
-          border-color: rgba(167, 139, 250, 0.55); color: #f5f3ff;
+          background: rgba(245, 158, 11, 0.16);
+          border-color: rgba(245, 158, 11, 0.55); color: #fcd34d;
         }
 
         /* PRO PEN MINIMIZE BUBBLE (COMPACT 32px ORB) + FREE DRAG GLOW + TEXT COMPOSER */
         #al-fs-pen-bar.al-pen-dragging {
           border-color: #38bdf8;
-          box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.55), 0 18px 44px rgba(0, 0, 0, 0.92);
+          box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45), 0 16px 38px rgba(0, 0, 0, 0.85);
           cursor: grabbing;
         }
         #al-pen-min-bubble {
           position: fixed; right: 14px; bottom: max(68px, env(safe-area-inset-bottom));
-          width: 32px; height: 32px; border-radius: 50%; z-index: 2147483645;
+          width: 34px; height: 34px; border-radius: 50%; z-index: 2147483645;
           display: none; align-items: center; justify-content: center;
-          background: linear-gradient(145deg, rgba(14, 23, 42, 0.97) 0%, rgba(4, 9, 20, 0.99) 100%);
-          border: 1.5px solid #fbbf24; color: #f8fafc; cursor: pointer;
-          box-shadow: 0 6px 18px rgba(0, 0, 0, 0.82), 0 0 10px rgba(56, 189, 248, 0.42);
+          background: #0c1017;
+          border: 1.5px solid #f59e0b; color: #f8fafc; cursor: pointer;
+          box-shadow: 0 6px 18px rgba(0, 0, 0, 0.72), 0 0 10px rgba(245, 158, 11, 0.28);
           touch-action: none; user-select: none; -webkit-user-select: none;
-          transition: transform 0.14s ease, box-shadow 0.14s ease;
+          transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.16s ease;
         }
+        #al-pen-min-bubble:hover { transform: scale(1.06); }
         #al-pen-min-bubble:active { transform: scale(0.92); }
         #al-pen-min-bubble svg { width: 14px; height: 14px; pointer-events: none; }
         .al-pen-min-badge {
           position: absolute; top: -1px; right: -1px; width: 9px; height: 9px; border-radius: 50%;
-          background: #10b981; border: 1.5px solid #04070f;
+          background: #10b981; border: 1.5px solid #0c1017;
         }
         .al-txt-mini-row {
           display: flex; align-items: center; gap: 4px; flex-wrap: nowrap;
           overflow-x: auto; touch-action: pan-x; padding-bottom: 2px;
         }
 
-        /* HEADER STUDIO CAPTURE BUTTON (MATCHES .al-ctrl-btn IDENTICALLY) + LAUNCHER + FLOATING REC PILL */
+        /* HEADER STUDIO CAPTURE BUTTON + LAUNCHER + FLOATING REC PILL */
         #al-rec-btn {
           padding: 0;
         }
@@ -13358,43 +13380,42 @@
           color: #ffffff;
         }
         #al-rec-btn.al-rec-active {
-          background: linear-gradient(180deg, rgba(190, 24, 93, 0.92) 0%, rgba(127, 29, 29, 0.98) 100%) !important;
-          border-color: rgba(252, 165, 165, 0.85) !important; color: #ffe4e6 !important;
-          box-shadow: 0 2px 0 #050811, 0 0 10px rgba(244, 63, 94, 0.55) !important;
+          background: rgba(244, 63, 94, 0.2) !important;
+          border-color: #f43f5e !important; color: #fecdd3 !important;
+          box-shadow: 0 0 10px rgba(244, 63, 94, 0.45) !important;
           animation: alRecPulse 1.4s ease-in-out infinite;
         }
         @keyframes alRecPulse {
-          0%, 100% { box-shadow: 0 2px 0 #050811, 0 0 6px rgba(244, 63, 94, 0.45); }
-          50% { box-shadow: 0 2px 0 #050811, 0 0 14px rgba(251, 113, 133, 0.85); }
+          0%, 100% { box-shadow: 0 0 6px rgba(244, 63, 94, 0.35); }
+          50% { box-shadow: 0 0 14px rgba(251, 113, 133, 0.72); }
         }
         #al-rec-launcher {
           position: fixed; z-index: 2147483644; display: none; flex-direction: column; gap: 7px;
           width: min(306px, calc(100vw - 20px)); padding: 11px; border-radius: 10px;
-          background: linear-gradient(180deg, rgba(13, 20, 36, 0.98) 0%, rgba(6, 10, 20, 0.99) 100%);
-          backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-          border: 1px solid rgba(248, 113, 113, 0.48);
-          box-shadow: 0 20px 50px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+          background: #0c1017;
+          border: 1px solid rgba(244, 63, 94, 0.48);
+          box-shadow: 0 18px 44px rgba(0, 0, 0, 0.85);
           font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
           color: #f8fafc; user-select: none; -webkit-user-select: none;
         }
         #al-rec-launcher.open { display: flex; }
         @keyframes alToolboxPop {
-          0% { opacity: 0; transform: translateX(-50%) translateY(-6px) scale(0.95); }
+          0% { opacity: 0; transform: translateX(-50%) translateY(-6px) scale(0.92); }
           100% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
         }
         #al-toolbox-tray {
           position: fixed; left: 50%; top: max(12px, calc(env(safe-area-inset-top) + 10px)); transform: translateX(-50%);
           z-index: 2147483644; display: none; flex-direction: column; gap: 5px;
           width: auto; min-width: 204px; max-width: min(310px, calc(100vw - 24px));
-          padding: 6px 8px 5px; border-radius: 11px;
-          background: linear-gradient(180deg, rgba(11, 18, 34, 0.96) 0%, rgba(5, 9, 19, 0.99) 100%);
-          backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
-          border: 1px solid rgba(56, 189, 248, 0.42);
-          box-shadow: 0 20px 48px rgba(0, 0, 0, 0.9), 0 0 22px rgba(14, 165, 233, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+          padding: 7px 9px 6px; border-radius: 12px;
+          background: rgba(12, 16, 23, 0.97);
+          backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+          border: 1px solid #1e273a;
+          box-shadow: 0 16px 40px rgba(0, 0, 0, 0.82);
           font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
           color: #f8fafc; user-select: none; -webkit-user-select: none;
         }
-        #al-toolbox-tray.open { display: flex; animation: alToolboxPop 0.14s cubic-bezier(0.2, 0.9, 0.25, 1) forwards; }
+        #al-toolbox-tray.open { display: flex; animation: alToolboxPop 0.22s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }
         .al-tb-head {
           display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 1px;
         }
@@ -13404,12 +13425,13 @@
           color: #7dd3fc; white-space: nowrap;
         }
         .al-tb-close {
-          width: 16px; height: 16px; border-radius: 5px; border: 1px solid rgba(148, 163, 184, 0.22);
-          background: rgba(15, 23, 42, 0.82); color: #94a3b8; font-size: 8.5px; font-weight: 800;
+          width: 17px; height: 17px; border-radius: 5px; border: 1px solid #222b3e;
+          background: #141a28; color: #94a3b8; font-size: 8.5px; font-weight: 800;
           display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
-          transition: color 0.12s, border-color 0.12s, background 0.12s;
+          transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.12s, border-color 0.12s, background 0.12s;
         }
-        .al-tb-close:hover { color: #f8fafc; border-color: rgba(248, 250, 252, 0.35); background: rgba(30, 41, 59, 0.95); }
+        .al-tb-close:hover { color: #f8fafc; border-color: #334155; background: #1e273a; }
+        .al-tb-close:active { transform: scale(0.92); }
         .al-tb-dock {
           display: flex; flex-wrap: nowrap; align-items: stretch; justify-content: safe center; gap: 5px;
           overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity;
@@ -13420,48 +13442,49 @@
           position: relative; flex: 0 0 auto; min-width: 58px; scroll-snap-align: center;
           display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
           padding: 5px 6px 4px; border-radius: 8px; cursor: pointer;
-          border: 1px solid rgba(148, 163, 184, 0.22);
-          background: linear-gradient(180deg, rgba(22, 33, 56, 0.94) 0%, rgba(11, 17, 32, 0.96) 100%);
-          color: #e2e8f0; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 8px rgba(0, 0, 0, 0.35);
-          transition: transform 0.1s ease, border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+          border: 1px solid #1e273a;
+          background: #121723;
+          color: #e2e8f0;
+          transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.14s ease, background 0.14s ease;
         }
-        .al-tb-btn:active { transform: scale(0.94); }
+        .al-tb-btn:hover { background: #161d2c; border-color: #2a3650; }
+        .al-tb-btn:active { transform: scale(0.93); }
         .al-tb-btn .al-tb-ico {
           width: 20px; height: 20px; border-radius: 6px;
           display: inline-flex; align-items: center; justify-content: center;
-          transition: background 0.14s, color 0.14s, box-shadow 0.14s;
+          transition: background 0.14s, color 0.14s;
         }
         .al-tb-btn .al-tb-lbl {
           font-size: 8.5px; font-weight: 800; letter-spacing: 0.12px; white-space: nowrap; line-height: 1.1;
           font-variant-numeric: tabular-nums;
         }
-        .al-tb-btn.tb-rec .al-tb-ico { background: rgba(244, 63, 94, 0.16); color: #fb7185; border: 1px solid rgba(244, 63, 94, 0.32); }
-        .al-tb-btn.tb-rec:hover { border-color: rgba(251, 113, 133, 0.6); background: linear-gradient(180deg, rgba(60, 18, 34, 0.92) 0%, rgba(28, 10, 19, 0.96) 100%); }
+        .al-tb-btn.tb-rec .al-tb-ico { background: rgba(244, 63, 94, 0.14); color: #fb7185; border: 1px solid rgba(244, 63, 94, 0.32); }
+        .al-tb-btn.tb-rec:hover { border-color: rgba(251, 113, 133, 0.55); background: rgba(244, 63, 94, 0.08); }
         .al-tb-btn.tb-rec.is-active {
-          border-color: rgba(248, 113, 113, 0.9);
-          background: linear-gradient(180deg, rgba(153, 27, 27, 0.85) 0%, rgba(69, 10, 10, 0.94) 100%);
+          border-color: #f43f5e;
+          background: rgba(244, 63, 94, 0.22);
           color: #fff; animation: alRecPulse 1.15s ease-in-out infinite;
         }
-        .al-tb-btn.tb-rec.is-active .al-tb-ico { background: rgba(239, 68, 68, 0.32); color: #ffffff; border-color: rgba(254, 202, 202, 0.65); }
-        .al-tb-btn.tb-snap .al-tb-ico { background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.34); }
-        .al-tb-btn.tb-snap:hover { border-color: rgba(56, 189, 248, 0.65); background: linear-gradient(180deg, rgba(12, 46, 72, 0.92) 0%, rgba(8, 25, 44, 0.96) 100%); }
-        .al-tb-btn.tb-pen .al-tb-ico { background: rgba(251, 191, 36, 0.16); color: #fbbf24; border: 1px solid rgba(251, 191, 36, 0.34); }
-        .al-tb-btn.tb-pen:hover { border-color: rgba(251, 191, 36, 0.65); background: linear-gradient(180deg, rgba(66, 44, 12, 0.9) 0%, rgba(33, 22, 8, 0.96) 100%); }
+        .al-tb-btn.tb-rec.is-active .al-tb-ico { background: rgba(239, 68, 68, 0.28); color: #ffffff; border-color: rgba(254, 202, 202, 0.6); }
+        .al-tb-btn.tb-snap .al-tb-ico { background: rgba(56, 189, 248, 0.14); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.34); }
+        .al-tb-btn.tb-snap:hover { border-color: rgba(56, 189, 248, 0.58); background: rgba(56, 189, 248, 0.08); }
+        .al-tb-btn.tb-pen .al-tb-ico { background: rgba(245, 158, 11, 0.14); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.34); }
+        .al-tb-btn.tb-pen:hover { border-color: rgba(245, 158, 11, 0.58); background: rgba(245, 158, 11, 0.08); }
         .al-tb-btn.tb-pen.is-active {
-          border-color: rgba(52, 211, 153, 0.85);
-          background: linear-gradient(180deg, rgba(6, 78, 59, 0.88) 0%, rgba(4, 47, 46, 0.95) 100%);
-          color: #ecfdf5; box-shadow: 0 0 12px rgba(16, 185, 129, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+          border-color: #10b981;
+          background: rgba(16, 185, 129, 0.18);
+          color: #ecfdf5;
         }
         .al-tb-btn.tb-pen.is-active .al-tb-ico { background: rgba(16, 185, 129, 0.28); color: #6ee7b7; border-color: rgba(110, 231, 183, 0.65); }
-        .al-tb-btn.tb-shield .al-tb-ico { background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(52, 211, 153, 0.36); }
-        .al-tb-btn.tb-shield:hover { border-color: rgba(52, 211, 153, 0.65); background: linear-gradient(180deg, rgba(6, 56, 42, 0.92) 0%, rgba(4, 30, 26, 0.96) 100%); }
+        .al-tb-btn.tb-shield .al-tb-ico { background: rgba(16, 185, 129, 0.14); color: #34d399; border: 1px solid rgba(52, 211, 153, 0.36); }
+        .al-tb-btn.tb-shield:hover { border-color: rgba(52, 211, 153, 0.58); background: rgba(16, 185, 129, 0.08); }
         .al-tb-btn.tb-shield.is-locked {
-          border-color: rgba(244, 63, 94, 0.92);
-          background: linear-gradient(180deg, rgba(136, 19, 55, 0.9) 0%, rgba(69, 10, 26, 0.96) 100%);
+          border-color: #f43f5e;
+          background: rgba(244, 63, 94, 0.22);
           color: #fff; animation: alRecPulse 1.15s ease-in-out infinite;
         }
-        .al-tb-btn.tb-shield.is-locked .al-tb-ico { background: rgba(244, 63, 94, 0.34); color: #ffffff; border-color: rgba(254, 205, 211, 0.65); }
-        .al-tb-btn.tb-shield.is-locked .al-tb-pill { background: rgba(244, 63, 94, 0.45); color: #fff; border-color: rgba(254, 205, 211, 0.65); }
+        .al-tb-btn.tb-shield.is-locked .al-tb-ico { background: rgba(244, 63, 94, 0.3); color: #ffffff; border-color: rgba(254, 205, 211, 0.65); }
+        .al-tb-btn.tb-shield.is-locked .al-tb-pill { background: rgba(244, 63, 94, 0.42); color: #fff; border-color: rgba(254, 205, 211, 0.65); }
         .al-shield-locked-btn {
           opacity: 0.38 !important; filter: grayscale(0.65) !important; cursor: not-allowed !important;
         }
@@ -13469,10 +13492,10 @@
           position: fixed; z-index: 2147483640; display: none;
           align-items: center; justify-content: center; text-align: center;
           border-radius: 10px; padding: 6px; box-sizing: border-box;
-          background: linear-gradient(180deg, rgba(15, 23, 42, 0.86) 0%, rgba(76, 5, 25, 0.9) 100%);
+          background: rgba(16, 10, 16, 0.9);
           backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
-          border: 1.5px solid rgba(244, 63, 94, 0.78);
-          box-shadow: 0 12px 30px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+          border: 1.5px solid rgba(244, 63, 94, 0.72);
+          box-shadow: 0 12px 30px rgba(0, 0, 0, 0.72);
           font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
           user-select: none; -webkit-user-select: none; touch-action: none; cursor: not-allowed;
         }
@@ -13484,11 +13507,10 @@
           position: fixed; left: 50%; top: max(12px, calc(env(safe-area-inset-top) + 10px)); transform: translateX(-50%);
           z-index: 2147483647; display: none; flex-direction: column; gap: 7px;
           width: min(290px, calc(100vw - 20px)); max-height: min(82vh, 520px); overflow-y: auto;
-          padding: 10px 11px; border-radius: 11px;
-          background: linear-gradient(180deg, rgba(13, 21, 38, 0.98) 0%, rgba(6, 10, 21, 0.99) 100%);
-          backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+          padding: 10px 11px; border-radius: 10px;
+          background: #0c1017;
           border: 1px solid rgba(52, 211, 153, 0.36);
-          box-shadow: 0 20px 50px rgba(0, 0, 0, 0.92), 0 0 18px rgba(16, 185, 129, 0.14);
+          box-shadow: 0 18px 46px rgba(0, 0, 0, 0.85);
           font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
           color: #f8fafc; user-select: none; -webkit-user-select: none;
         }
@@ -13496,23 +13518,23 @@
         .al-sh-row {
           display: flex; align-items: center; justify-content: space-between; gap: 8px;
           padding: 6px 8px; border-radius: 7px; cursor: pointer;
-          background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(148, 163, 184, 0.18);
+          background: #10141e; border: 1px solid #1b2233;
         }
         .al-sh-row div { display: flex; flex-direction: column; gap: 1px; }
         .al-sh-row strong { font-size: 9.5px; font-weight: 800; color: #f8fafc; }
         .al-sh-row span { font-size: 8px; font-weight: 600; color: #94a3b8; line-height: 1.25; }
         .al-sh-toggle { width: 16px; height: 16px; accent-color: #10b981; cursor: pointer; flex: 0 0 auto; }
         .al-tb-pill {
-          position: absolute; top: 2px; right: 2px; padding: 0.5px 3.5px; border-radius: 999px;
+          position: absolute; top: 2px; right: 2px; padding: 0.5px 4px; border-radius: 999px;
           font-size: 6.5px; font-weight: 900; letter-spacing: 0.25px; line-height: 1.2;
-          background: rgba(16, 185, 129, 0.28); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.55);
+          background: rgba(16, 185, 129, 0.22); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.5);
         }
         .al-tb-btn.tb-rec.is-active .al-tb-pill {
           background: rgba(255, 255, 255, 0.2); color: #ffffff; border-color: rgba(254, 202, 202, 0.6);
         }
         .al-tb-foot {
           display: flex; align-items: center; justify-content: center; gap: 5px;
-          padding-top: 4px; border-top: 1px solid rgba(56, 189, 248, 0.15);
+          padding-top: 4px; border-top: 1px solid #1b2233;
           font-size: 8px; font-weight: 700; letter-spacing: 0.2px; color: #94a3b8;
           white-space: nowrap;
         }
@@ -13520,33 +13542,32 @@
         .al-tb-foot .al-tb-ver { color: #38bdf8; font-weight: 800; font-variant-numeric: tabular-nums; }
         #al-pen-obj-bar {
           position: fixed; z-index: 2147483644; display: none; align-items: center; gap: 4px;
-          padding: 3px 5px; border-radius: 8px;
-          background: linear-gradient(180deg, rgba(13, 21, 38, 0.96) 0%, rgba(6, 10, 21, 0.99) 100%);
-          backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-          border: 1px solid rgba(56, 189, 248, 0.48);
-          box-shadow: 0 10px 26px rgba(0, 0, 0, 0.85), 0 0 12px rgba(56, 189, 248, 0.18);
+          padding: 4px 6px; border-radius: 8px;
+          background: #0c1017;
+          border: 1px solid rgba(56, 189, 248, 0.45);
+          box-shadow: 0 10px 26px rgba(0, 0, 0, 0.8);
           font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
           user-select: none; -webkit-user-select: none;
         }
         #al-pen-obj-bar.open { display: inline-flex; }
         .al-obj-btn {
           height: 22px; padding: 0 7px; border-radius: 5px; cursor: pointer;
-          border: 1px solid rgba(148, 163, 184, 0.25); background: rgba(20, 30, 52, 0.92);
+          border: 1px solid #222b3e; background: #141a28;
           color: #e2e8f0; font-size: 9.5px; font-weight: 800;
           display: inline-flex; align-items: center; gap: 3px; white-space: nowrap;
+          transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
         }
-        .al-obj-btn:active { transform: scale(0.94); }
+        .al-obj-btn:active { transform: scale(0.93); }
         .al-obj-btn.copy { border-color: rgba(56, 189, 248, 0.45); color: #7dd3fc; }
         .al-obj-btn.del { border-color: rgba(244, 63, 94, 0.48); color: #fda4af; }
         .al-obj-btn.close { padding: 0 5px; color: #94a3b8; }
         #al-wm-editor {
           position: fixed; left: 50%; top: max(12px, calc(env(safe-area-inset-top) + 10px)); transform: translateX(-50%);
           z-index: 2147483647; display: none; flex-direction: column; gap: 7px;
-          width: min(278px, calc(100vw - 20px)); padding: 9px 10px; border-radius: 11px;
-          background: linear-gradient(180deg, rgba(13, 21, 38, 0.97) 0%, rgba(6, 10, 21, 0.99) 100%);
-          backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
-          border: 1px solid rgba(255, 255, 255, 0.28);
-          box-shadow: 0 18px 46px rgba(0, 0, 0, 0.9), 0 0 18px rgba(56, 189, 248, 0.16);
+          width: min(278px, calc(100vw - 20px)); padding: 9px 10px; border-radius: 10px;
+          background: #0c1017;
+          border: 1px solid #1e273a;
+          box-shadow: 0 18px 44px rgba(0, 0, 0, 0.85);
           font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
           color: #f8fafc; user-select: none; -webkit-user-select: none;
         }
@@ -13556,10 +13577,10 @@
         }
         #al-wm-editor input[type="text"] {
           width: 100%; box-sizing: border-box; padding: 6px 8px; border-radius: 6px;
-          background: #050914; border: 1px solid rgba(56, 189, 248, 0.45);
+          background: #0a0e16; border: 1px solid #1e273a;
           color: #ffffff; font-size: 11px; font-weight: 700; outline: none;
         }
-        #al-wm-editor input[type="text"]:focus { border-color: #38bdf8; box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.22); }
+        #al-wm-editor input[type="text"]:focus { border-color: #38bdf8; box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.18); }
         #al-wm-editor input[type="range"] {
           flex: 1; height: 4px; accent-color: #38bdf8; cursor: pointer;
         }
@@ -13573,15 +13594,17 @@
           display: grid; grid-template-columns: 1fr 1fr; gap: 5px;
         }
         .al-rec-opt-btn {
-          padding: 7px 6px; border-radius: 6px; cursor: pointer; text-align: left;
-          border: 1px solid rgba(148, 163, 184, 0.25);
-          background: rgba(15, 23, 42, 0.92); color: #cbd5e1;
-          display: flex; flex-direction: column; gap: 2px; transition: border-color 0.12s, background 0.12s;
+          padding: 7px 6px; border-radius: 7px; cursor: pointer; text-align: left;
+          border: 1px solid #1e273a;
+          background: #10141e; color: #cbd5e1;
+          display: flex; flex-direction: column; gap: 2px;
+          transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.12s, background 0.12s;
         }
+        .al-rec-opt-btn:active { transform: scale(0.96); }
         .al-rec-opt-btn strong { font-size: 10.5px; color: #f8fafc; }
         .al-rec-opt-btn span { font-size: 8.5px; color: #94a3b8; line-height: 1.25; }
         .al-rec-opt-btn.active {
-          background: linear-gradient(180deg, rgba(14, 165, 233, 0.26) 0%, rgba(3, 105, 161, 0.32) 100%);
+          background: rgba(56, 189, 248, 0.14);
           border-color: #38bdf8;
         }
         .al-rec-q-grid {
@@ -13589,39 +13612,45 @@
         }
         .al-rec-q-btn {
           padding: 5px 3px; border-radius: 6px; cursor: pointer; text-align: center;
-          border: 1px solid rgba(148, 163, 184, 0.25);
-          background: rgba(15, 23, 42, 0.92); color: #cbd5e1;
+          border: 1px solid #1e273a;
+          background: #10141e; color: #cbd5e1;
           font-size: 10px; font-weight: 800; line-height: 1.15;
           display: flex; flex-direction: column; align-items: center; gap: 1px;
+          transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
         }
+        .al-rec-q-btn:active { transform: scale(0.94); }
         .al-rec-q-btn span { font-size: 8px; color: #94a3b8; font-weight: 600; }
         .al-rec-q-btn.active {
-          background: linear-gradient(180deg, rgba(251, 191, 36, 0.22) 0%, rgba(217, 119, 6, 0.28) 100%);
-          border-color: #fbbf24; color: #fde68a;
+          background: rgba(245, 158, 11, 0.16);
+          border-color: #f59e0b; color: #fbbf24;
         }
         .al-rec-q-btn.active span { color: #fcd34d; }
         .al-rec-audio-btn {
           width: 100%; height: 30px; border-radius: 6px; cursor: pointer;
-          border: 1px solid rgba(148, 163, 184, 0.26);
-          background: rgba(20, 29, 48, 0.95); color: #f8fafc;
+          border: 1px solid #1e273a;
+          background: #121723; color: #f8fafc;
           font-size: 10.5px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; padding: 0 9px;
+          transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
         }
+        .al-rec-audio-btn:active { transform: scale(0.97); }
         .al-rec-start-btn {
-          width: 100%; height: 36px; border-radius: 6px; cursor: pointer;
-          border: 1px solid rgba(252, 165, 165, 0.72);
-          background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
+          width: 100%; height: 36px; border-radius: 7px; cursor: pointer;
+          border: 1px solid #f43f5e;
+          background: #e11d48;
           color: #ffffff; font-size: 11.5px; font-weight: 800;
           display: flex; align-items: center; justify-content: center; gap: 6px;
-          box-shadow: 0 4px 16px rgba(239, 68, 68, 0.48);
+          box-shadow: 0 4px 14px rgba(225, 29, 72, 0.35);
+          transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.15s;
         }
+        .al-rec-start-btn:active { transform: scale(0.96); }
         #al-rec-pill {
           position: fixed; top: max(12px, env(safe-area-inset-top)); right: 12px;
           z-index: 2147483644; display: none; align-items: center; gap: 3px;
           padding: 4px 6px; border-radius: 999px; max-width: calc(100vw - 12px);
-          background: linear-gradient(180deg, rgba(15, 23, 42, 0.95) 0%, rgba(6, 10, 20, 0.98) 100%);
+          background: rgba(12, 16, 23, 0.96);
           backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-          border: 1px solid rgba(248, 113, 113, 0.65);
-          box-shadow: 0 10px 28px rgba(0, 0, 0, 0.85), 0 0 14px rgba(239, 68, 68, 0.38);
+          border: 1px solid rgba(244, 63, 94, 0.6);
+          box-shadow: 0 8px 24px rgba(0, 0, 0, 0.78);
           font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
           color: #f8fafc; touch-action: none; user-select: none; -webkit-user-select: none;
         }
@@ -13629,8 +13658,8 @@
         #al-rec-pill.minimized {
           width: 40px; height: 40px; padding: 0; border-radius: 50%;
           justify-content: center; align-items: center; flex-direction: column; gap: 1px;
-          border: 2px solid rgba(248, 113, 113, 0.85);
-          box-shadow: 0 6px 20px rgba(0, 0, 0, 0.85), 0 0 14px rgba(239, 68, 68, 0.55);
+          border: 2px solid #f43f5e;
+          box-shadow: 0 6px 18px rgba(0, 0, 0, 0.8), 0 0 12px rgba(244, 63, 94, 0.42);
           cursor: pointer;
         }
         #al-rec-pill.minimized .al-rec-pill-btn { display: none !important; }
@@ -13648,19 +13677,21 @@
         }
         .al-rec-dot.paused { background: #fbbf24; box-shadow: 0 0 8px #fbbf24; }
         .al-rec-pill-btn {
-          height: 24px; padding: 0 6px; border-radius: 999px; border: 1px solid rgba(148, 163, 184, 0.28);
-          background: rgba(30, 41, 59, 0.92); color: #f8fafc; font-size: 10px; font-weight: 800;
+          height: 24px; padding: 0 6px; border-radius: 999px; border: 1px solid #222b3e;
+          background: #141a28; color: #f8fafc; font-size: 10px; font-weight: 800;
           cursor: pointer; display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; flex-shrink: 0;
+          transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
         }
+        .al-rec-pill-btn:active { transform: scale(0.93); }
         .al-rec-pill-btn.stop {
-          background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
-          border-color: #fca5a5; color: #ffffff;
+          background: #e11d48;
+          border-color: #fb7185; color: #ffffff;
         }
 
         /* VIDEO RECORDING STUDIO MODAL */
         #al-video-studio {
           position: fixed; inset: 0; width: 100%; height: 100%; height: 100dvh; z-index: 2147483645;
-          background: linear-gradient(180deg, #050914 0%, #02050c 100%); display: none; flex-direction: column;
+          background: #080b11; display: none; flex-direction: column;
           font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
           color: #f8fafc; user-select: none; -webkit-user-select: none;
         }
@@ -13669,32 +13700,34 @@
           position: fixed; bottom: max(72px, calc(env(safe-area-inset-bottom) + 64px)); right: 12px;
           z-index: 2147483644; display: none; align-items: center; gap: 6px;
           padding: 6px 11px; border-radius: 999px; cursor: pointer;
-          background: linear-gradient(180deg, rgba(15, 23, 42, 0.96) 0%, rgba(7, 11, 20, 0.98) 100%);
-          border: 1px solid rgba(56, 189, 248, 0.7);
-          box-shadow: 0 10px 26px rgba(0, 0, 0, 0.85), 0 0 14px rgba(56, 189, 248, 0.35);
+          background: #0c1017;
+          border: 1px solid rgba(56, 189, 248, 0.65);
+          box-shadow: 0 8px 24px rgba(0, 0, 0, 0.78);
           font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
           font-size: 11px; font-weight: 800; color: #f8fafc;
           touch-action: none; user-select: none; -webkit-user-select: none;
+          transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
         }
+        #al-vs-min-bubble:active { transform: scale(0.94); }
         #al-vs-min-bubble.active { display: flex; }
-        #al-vs-min-bubble.exporting { border-color: rgba(52, 211, 153, 0.85); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.85), 0 0 14px rgba(16, 185, 129, 0.45); }
+        #al-vs-min-bubble.exporting { border-color: rgba(52, 211, 153, 0.85); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.8), 0 0 12px rgba(16, 185, 129, 0.35); }
         #al-vs-canvas {
           display: block; max-width: 100%; max-height: 100%;
-          border-radius: 5px; touch-action: none; background: #04070f;
+          border-radius: 6px; touch-action: none; background: #04070f;
         }
         .al-vs-transport {
           display: flex; align-items: center; justify-content: flex-start; gap: 6px; flex-wrap: nowrap;
           width: 100%; min-width: 0; box-sizing: border-box;
           overflow-x: auto; overflow-y: hidden; touch-action: pan-x; -webkit-overflow-scrolling: touch;
           scrollbar-width: thin; scrollbar-color: rgba(56, 189, 248, 0.5) transparent;
-          padding: 6px 10px; background: rgba(9, 14, 26, 0.98);
-          border-top: 1px solid rgba(148, 163, 184, 0.18); flex-shrink: 0;
+          padding: 6px 10px; background: #0c1017;
+          border-top: 1px solid #1b2233; flex-shrink: 0;
         }
         .al-vs-transport::-webkit-scrollbar { height: 2.5px; }
         .al-vs-transport::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.5); border-radius: 2px; }
         .al-vs-timeline-bar {
           display: flex; align-items: center; gap: 8px; padding: 6px 12px;
-          background: rgba(7, 11, 20, 0.98); border-top: 1px solid rgba(148, 163, 184, 0.16); flex-shrink: 0;
+          background: #0a0e16; border-top: 1px solid #1b2233; flex-shrink: 0;
         }
         .al-vs-range {
           accent-color: #38bdf8; cursor: pointer; height: 4px; flex-shrink: 0;
@@ -13702,12 +13735,12 @@
         .al-vs-footer {
           display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px;
           padding: 8px 10px max(10px, env(safe-area-inset-bottom)) 10px;
-          background: linear-gradient(180deg, #0b1120 0%, #050811 100%);
-          border-top: 1px solid rgba(148, 163, 184, 0.22); flex-shrink: 0;
+          background: #0f141f;
+          border-top: 1px solid #1b2233; flex-shrink: 0;
         }
         .al-vs-progress {
           display: none; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 12px;
-          background: rgba(14, 165, 233, 0.16); border-top: 1px solid rgba(56, 189, 248, 0.42);
+          background: rgba(56, 189, 248, 0.14); border-top: 1px solid rgba(56, 189, 248, 0.42);
           font-size: 10.5px; font-weight: 800; color: #7dd3fc; flex-shrink: 0; position: relative;
         }
         .al-vs-progress.active { display: flex; }
@@ -13717,8 +13750,8 @@
         }
         .al-vs-ready-bar {
           display: none; align-items: center; justify-content: space-between; gap: 6px; padding: 7px 10px;
-          background: linear-gradient(90deg, rgba(6, 78, 59, 0.82) 0%, rgba(15, 23, 42, 0.96) 100%);
-          border-top: 1px solid rgba(52, 211, 153, 0.65); flex-shrink: 0; flex-wrap: nowrap;
+          background: rgba(16, 185, 129, 0.14);
+          border-top: 1px solid rgba(52, 211, 153, 0.55); flex-shrink: 0; flex-wrap: nowrap;
         }
         .al-vs-ready-bar.active { display: flex; }
       </style>
@@ -13726,7 +13759,15 @@
       <!-- 1. MORPHING LAUNCHER -->
       <div id="aladdin-bubble" title="Open AladdinGenie">
         <span id="al-bubble-signal-pill">▲ BUY</span>
-        <span class="genie-icon">🧞‍♂️</span>
+        <span class="genie-icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <path d="M12 2.4c.9 1.3 1.4 2.3 1.4 3.2a1.4 1.4 0 1 1-2.8 0c0-.9.5-1.9 1.4-3.2Z" fill="#38bdf8"/>
+            <path d="M11.1 7.6h1.8l.6 1.5h-3l.6-1.5Z" fill="#f59e0b"/>
+            <path d="M4.2 13.8c2.2-.8 4.4-1.3 7.8-1.3 3.1 0 5.4.6 7.8 2l-2.6 3.7H7.8l-3.6-4.4Z" fill="#fbbf24" stroke="#f59e0b" stroke-width="1.1" stroke-linejoin="round"/>
+            <path d="M19.8 14.5c1.1-.4 1.9-.9 2.3-1.6" stroke="#fbbf24" stroke-width="1.4" stroke-linecap="round"/>
+            <path d="M7.6 18.2h8.8l-.9 1.9H8.5l-.9-1.9Z" fill="#f59e0b"/>
+          </svg>
+        </span>
         <span class="mini-badge" id="al-mini-bal">—</span>
       </div>
 
@@ -13880,7 +13921,7 @@
                 <span class="al-vf-dot syncing" id="al-vf-dot"></span>
                 <span id="al-vf-text">LIVE</span>
               </div>
-              <div id="al-radar-wick-bar" style="position: absolute; bottom: 5px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 8.5px; font-weight: 600; color: #cbd5e1; background: rgba(11, 15, 25, 0.72); padding: 1px 7px; border-radius: 2px; border: 1px solid rgba(148, 163, 184, 0.22);">
+              <div id="al-radar-wick-bar" style="position: absolute; bottom: 5px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 8.5px; font-weight: 600; color: #cbd5e1; background: rgba(12, 16, 23, 0.82); padding: 2px 8px; border-radius: 6px; border: 1px solid #1e273a;">
                 Upper 0% · Body 0% · Lower 0%
               </div>
             </div>
@@ -15229,6 +15270,31 @@
       } else if (act === 'cancelClearLogs') {
         toolsUIState.confirmClearLogs = false;
         syncAllToolsUIs();
+      } else if (act === 'toggleBridgeRelay') {
+        const cleanCode = String(toolsState.bridgePairCode || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const cleanUrl = String(toolsState.bridgeServerUrl || '').trim();
+        if (!toolsState.bridgeRelayEnabled && cleanCode.length < 4) {
+          showNotification('Enter 6-char Pair Code from Aladdin AI Signal tab first', 'error');
+          return true;
+        }
+        if (!toolsState.bridgeRelayEnabled && !/^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(cleanUrl)) {
+          showNotification('Enter a valid https:// Server URL', 'error');
+          return true;
+        }
+        toolsState.bridgePairCode = cleanCode;
+        toolsState.bridgeRelayEnabled = !toolsState.bridgeRelayEnabled;
+        toolsUIState.bridgeError = '';
+        if (!toolsState.bridgeRelayEnabled) {
+          toolsUIState.bridgeOnline = false;
+        }
+        playSoundEffect('click', toolsState.soundVolume, toolsState.toneStyle);
+        savePersistedState();
+        syncAllToolsUIs();
+        if (toolsState.bridgeRelayEnabled) {
+          lastRemoteRelayAt = 0;
+          syncPOData();
+          showNotification(`Bridge Relay ON (${cleanCode})`, 'success');
+        }
       } else if (act === 'resetDefaults') {
         toolsState = {
           soundEnabled: true, soundVolume: 0.85, toneStyle: 'sniper',
@@ -15238,8 +15304,13 @@
           glowDefaultTurboV1: true,
           fireworksVariant: 'golden_royal',
           webhookUrl: 'https://api.aladdinai.trade/v1/webhook/trade',
-          apiKey: 'pk_live_aladdin_sniper_92'
+          apiKey: 'pk_live_aladdin_sniper_92',
+          bridgeRelayEnabled: false,
+          bridgePairCode: '',
+          bridgeServerUrl: 'https://www.aladdinai.trade'
         };
+        toolsUIState.bridgeOnline = false;
+        toolsUIState.bridgeError = '';
         audioEnabled = true;
         if (audioToggleBtn) audioToggleBtn.textContent = '🔊';
         applyGenieTheme('dark');
@@ -15278,6 +15349,17 @@
       }
       if (el.classList && el.classList.contains('al-tools-apikey')) {
         toolsState.apiKey = el.value;
+        savePersistedState();
+        return;
+      }
+      if (el.classList && el.classList.contains('al-tools-bridge-code')) {
+        toolsState.bridgePairCode = String(el.value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+        el.value = toolsState.bridgePairCode;
+        savePersistedState();
+        return;
+      }
+      if (el.classList && el.classList.contains('al-tools-bridge-url')) {
+        toolsState.bridgeServerUrl = el.value;
         savePersistedState();
       }
     }
@@ -19876,7 +19958,7 @@
         <div class="al-ss-subbar" id="al-ss-crop-subbar">
           <span style="font-size:10px;color:#cbd5e1;font-weight:700;">Drag edges or corners</span>
           <span id="al-ss-crop-dims" style="font-size:10px;color:#38bdf8;font-weight:800;font-variant-numeric:tabular-nums;"></span>
-          <button type="button" data-ss-act="applyCrop" class="al-pen-tool-btn active" style="padding:0 10px;background:linear-gradient(180deg,#10b981 0%,#047857 100%);border-color:#34d399;">✓ Apply Crop</button>
+          <button type="button" data-ss-act="applyCrop" class="al-pen-tool-btn active" style="padding:0 10px;background:rgba(16,185,129,0.2);border-color:#34d399;color:#6ee7b7;">✓ Apply Crop</button>
           <button type="button" data-ss-act="resetCrop" class="al-pen-tool-btn" style="padding:0 9px;">↺ Reset</button>
           <button type="button" data-ss-act="cancelCrop" class="al-pen-tool-btn" style="padding:0 9px;color:#fda4af;">Cancel</button>
         </div>
@@ -22961,7 +23043,7 @@
         cropSub.innerHTML = `
           ${['free', '9:16', '16:9', '1:1'].map(r => `<button type="button" data-vs-ratio="${r}" class="al-pen-tool-btn ${vsState.cropRatio === r ? 'active' : ''}" style="padding:0 8px;">${r === 'free' ? 'Free' : r}</button>`).join('')}
           <span id="al-vs-crop-dims" style="font-size:10px;color:#38bdf8;font-weight:800;white-space:nowrap;flex-shrink:0;"></span>
-          <button type="button" data-vs-act="applyCrop" class="al-pen-tool-btn active" style="padding:0 9px;background:linear-gradient(180deg,#10b981 0%,#047857 100%);border-color:#34d399;">✓ Apply</button>
+          <button type="button" data-vs-act="applyCrop" class="al-pen-tool-btn active" style="padding:0 9px;background:rgba(16,185,129,0.2);border-color:#34d399;color:#6ee7b7;">✓ Apply</button>
           <button type="button" data-vs-act="resetCrop" class="al-pen-tool-btn" style="padding:0 8px;">↺</button>
           <button type="button" data-vs-act="cancelCrop" class="al-pen-tool-btn" style="padding:0 8px;color:#fda4af;">Cancel</button>
         `;
@@ -23065,8 +23147,8 @@
         <div class="al-vs-ready-bar" id="al-vs-ready-bar">
           <span id="al-vs-ready-lbl" style="font-size:10.5px;font-weight:800;color:#a7f3d0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">✅ Export Ready</span>
           <div style="display:flex;gap:6px;flex-shrink:0;">
-            <button type="button" data-vs-act="readyShare" class="al-pen-tool-btn" style="background:rgba(139,92,246,0.55);border-color:#a78bfa;color:#fff;padding:0 9px;">📤 Share Now</button>
-            <button type="button" data-vs-act="readyDownload" class="al-pen-tool-btn active" style="background:linear-gradient(180deg,#10b981,#047857);border-color:#34d399;padding:0 10px;">⬇️ Save Now</button>
+            <button type="button" data-vs-act="readyShare" class="al-pen-tool-btn" style="background:rgba(245,158,11,0.18);border-color:#f59e0b;color:#fcd34d;padding:0 9px;">📤 Share Now</button>
+            <button type="button" data-vs-act="readyDownload" class="al-pen-tool-btn active" style="background:rgba(16,185,129,0.2);border-color:#34d399;color:#6ee7b7;padding:0 10px;">⬇️ Save Now</button>
           </div>
         </div>
         <div class="al-vs-footer">
