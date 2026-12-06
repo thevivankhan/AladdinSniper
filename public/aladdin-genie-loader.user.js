@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Aladdin Genie (Auto-Updating Loader) -> Pocket Option
 // @namespace    https://www.AladdinAI.trade
-// @version      1.0.0.025
-// @description  Permanent Auto-Loader Version 1.0.0.025 for AladdinGenie (www.AladdinAI.trade). Obsidian Flat Fintech Overlay + Adaptive OTC & All-Timeframe Zero-Lag Price-Action Sniper + 3L Discipline Shield.
+// @version      1.0.0.027
+// @description  Permanent Auto-Loader Version 1.0.0.027 for AladdinGenie (www.AladdinAI.trade). Obsidian Flat Fintech Overlay + Adaptive OTC & All-Timeframe Zero-Lag Price-Action Sniper + 3L Discipline Shield.
 // @match        https://*.p.finance/*
 // @match        https://m.p.finance/*
 // @match        https://*.pocketoption.com/*
@@ -338,7 +338,7 @@
     try {
       const fn = new Function(codeText);
       fn();
-      console.log('[AladdinGenie Loader Version 1.0.0.025] Mounted from:', sourceLabel);
+      console.log('[AladdinGenie Loader Version 1.0.0.027] Mounted from:', sourceLabel);
     } catch (e) {
       executed = false;
       console.error('[Aladdin Genie Loader] Execution error:', e);

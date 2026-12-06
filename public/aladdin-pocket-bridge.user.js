@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Aladdin Genie -> Pocket Option Floating Bot Overlay (Lemur & Quetta Edition)
 // @namespace    https://www.AladdinAI.trade
-// @version      1.0.0.025
-// @description  AladdinGenie Version 1.0.0.025 (www.AladdinAI.trade): Obsidian Flat Fintech Overlay + Adaptive OTC & All-Timeframe Zero-Lag Price-Action Sniper + 3L Discipline Shield
+// @version      1.0.0.027
+// @description  AladdinGenie Version 1.0.0.027 (www.AladdinAI.trade): Obsidian Flat Fintech Overlay + Circular Genie Launcher + Squarish Micro-Corner UI + Retro Orbs + Any-Edge Tucking
 // @match        https://*.p.finance/*
 // @match        https://m.p.finance/*
 // @match        https://*.pocketoption.com/*
@@ -24,7 +24,7 @@
   if (window.__ALADDIN_GENIE_INJECTED__) return;
   window.__ALADDIN_GENIE_INJECTED__ = true;
 
-  const ALADDIN_VERSION = '1.0.0.025';
+  const ALADDIN_VERSION = '1.0.0.027';
   let isRecActiveFlag = false;
   console.log(`[AladdinGenie] Version ${ALADDIN_VERSION} Initializing (AladdinAI Toolbox + Real-Time 60fps VSync-Locked Screen Capture)`);
 
@@ -371,7 +371,7 @@
         <strong style="font-size:11px;color:#ffffff;letter-spacing:0.2px;">🛡️ Anti-Tilt Discipline Shield</strong>
         <button type="button" data-sh-act="close" class="al-tb-close" title="Close">✕</button>
       </div>
-      <div id="al-sh-status-box" style="padding:6px 8px;border-radius:7px;background:${active ? 'rgba(136,19,55,0.45)' : 'rgba(15,23,42,0.88)'};border:1px solid ${active ? 'rgba(244,63,94,0.6)' : 'rgba(52,211,153,0.32)'};font-size:9.5px;font-weight:800;color:${active ? '#fecdd3' : '#6ee7b7'};display:flex;flex-direction:column;gap:2px;">
+      <div id="al-sh-status-box" style="padding:6px 8px;border-radius:3px;background:${active ? 'rgba(136,19,55,0.45)' : 'rgba(15,23,42,0.88)'};border:1px solid ${active ? 'rgba(244,63,94,0.6)' : 'rgba(52,211,153,0.32)'};font-size:9.5px;font-weight:800;color:${active ? '#fecdd3' : '#6ee7b7'};display:flex;flex-direction:column;gap:2px;">
         <span id="al-sh-live-line">${tierTxt}</span>
         <span style="font-size:8.5px;font-weight:700;color:#94a3b8;">3L → 15m · 4L → 30m · Repeat 3L → 1h Cooldown</span>
       </div>
@@ -876,7 +876,7 @@
   let pairRegimeCache = { key: '', data: null };
   let lastFiredClosedBarKey = '';
 
-  let savedLayout = { left: null, top: null, width: 320, height: 492, activeTab: 'sniper', recQuality: '1080p', recAudioMode: 'both', recScope: 'screen', recScopeMigratedV8: true };
+  let savedLayout = { left: null, top: null, bubbleLeft: null, bubbleTop: null, width: 320, height: 492, activeTab: 'sniper', recQuality: '1080p', recAudioMode: 'both', recScope: 'screen', recScopeMigratedV8: true };
 
   function getPriceDecimals(price) {
     if (!isPriceCalibrated || price === null || !isFinite(price)) return 1;
@@ -1066,6 +1066,12 @@
           savedLayout = {
             left: typeof st.layout.left === 'number' ? st.layout.left : null,
             top: typeof st.layout.top === 'number' ? st.layout.top : null,
+            bubbleLeft: typeof st.layout.bubbleLeft === 'number'
+              ? st.layout.bubbleLeft
+              : (typeof st.layout.left === 'number' ? st.layout.left : null),
+            bubbleTop: typeof st.layout.bubbleTop === 'number'
+              ? st.layout.bubbleTop
+              : (typeof st.layout.top === 'number' ? st.layout.top : null),
             width: typeof st.layout.width === 'number' ? Math.max(230, st.layout.width) : 320,
             height: typeof st.layout.height === 'number' ? Math.max(250, st.layout.height) : 492,
             activeTab: actTab,
@@ -4447,6 +4453,7 @@
     root.querySelectorAll('.al-tm-sig-dot').forEach(dot => {
       dot.className = dotCls;
     });
+    const bubblePillEl = root.querySelector('#al-bubble-signal-pill');
     if (realSignal === 'WAIT') {
       clearSignalGlowClasses(true);
     } else if (realSignal === 'CALL') {
@@ -4455,12 +4462,26 @@
       if (bubble) bubble.classList.remove('flash-put', 'steady-put');
       if (radarHeroEl) radarHeroEl.classList.remove('flash-put', 'steady-put');
       if (screenFlashEl) screenFlashEl.classList.remove('active-put', 'steady-put');
+      if (bubblePillEl) {
+        const pct = Math.max(1, Math.min(99, Math.round(signalConfidence || 0)));
+        bubblePillEl.textContent = pct > 0 ? `▲ BUY ${pct}%` : '▲ BUY';
+        bubblePillEl.style.display = 'inline-block';
+        bubblePillEl.style.background = '#059669';
+        bubblePillEl.style.borderColor = '#34d399';
+      }
     } else if (realSignal === 'PUT') {
       const radarHeroEl = root.querySelector('.al-radar-hero');
       if (card) card.classList.remove('flash-call', 'steady-call');
       if (bubble) bubble.classList.remove('flash-call', 'steady-call');
       if (radarHeroEl) radarHeroEl.classList.remove('flash-call', 'steady-call');
       if (screenFlashEl) screenFlashEl.classList.remove('active-call', 'steady-call');
+      if (bubblePillEl) {
+        const pct = Math.max(1, Math.min(99, Math.round(signalConfidence || 0)));
+        bubblePillEl.textContent = pct > 0 ? `▼ SELL ${pct}%` : '▼ SELL';
+        bubblePillEl.style.display = 'inline-block';
+        bubblePillEl.style.background = '#e11d48';
+        bubblePillEl.style.borderColor = '#fb7185';
+      }
     }
     const pxSigAlert = root.querySelector('#al-radar-paradox-alert');
     if (pxSigAlert && typeof getLiveParadoxContext === 'function') {
@@ -4560,8 +4581,9 @@
     }
 
     if (bubblePill) {
-      bubblePill.textContent = isCall ? '▲ BUY' : '▼ SELL';
-      bubblePill.style.display = 'block';
+      const pct = Math.max(1, Math.min(99, Math.round(conf || signalConfidence || 0)));
+      bubblePill.textContent = pct > 0 ? `${isCall ? '▲ BUY' : '▼ SELL'} ${pct}%` : (isCall ? '▲ BUY' : '▼ SELL');
+      bubblePill.style.display = 'inline-block';
       bubblePill.style.background = isCall ? '#059669' : '#e11d48';
       bubblePill.style.borderColor = isCall ? '#34d399' : '#fb7185';
     }
@@ -4593,13 +4615,14 @@
       if (curHero) curHero.classList.remove('flash-call', 'flash-put');
       if (screenFlashEl) screenFlashEl.classList.remove('active-call', 'active-put');
       if (flashBar) flashBar.style.display = 'none';
-      if (bubblePill) bubblePill.style.display = 'none';
 
       if (realSignal === dir) {
         card.classList.add(steadyClass);
         bubble.classList.add(steadyClass);
         if (curHero) curHero.classList.add(steadyClass);
         if (screenFlashEl) screenFlashEl.classList.add(steadyClass);
+      } else if (bubblePill) {
+        bubblePill.style.display = 'none';
       }
     }, 4000);
   }
@@ -5827,34 +5850,34 @@
               return `<button data-fw-theme="${vid}" style="padding:3px 7px;border-radius:4px;font-size:9px;font-weight:800;cursor:pointer;border:1px solid ${act ? cfg.border : 'rgba(255,255,255,0.12)'};background:${act ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.45)'};color:${act ? '#fff' : '#94a3b8'};">${vc.icon} ${vc.label}</button>`;
             }).join('')}
           </div>
-          <button data-fw-act="close" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15);color:#cbd5e1;width:24px;height:24px;border-radius:5px;cursor:pointer;font-weight:900;">✕</button>
+          <button data-fw-act="close" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15);color:#cbd5e1;width:24px;height:24px;border-radius:3px;cursor:pointer;font-weight:900;">✕</button>
         </div>
-        <div style="display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,0.08);border:1px solid ${cfg.border};font-size:9px;font-weight:900;letter-spacing:1px;color:${cfg.accent};margin-bottom:6px;">
+        <div style="display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:2px;background:rgba(255,255,255,0.08);border:1px solid ${cfg.border};font-size:9px;font-weight:900;letter-spacing:1px;color:${cfg.accent};margin-bottom:6px;">
           <span>${cfg.icon}</span><span>${cfg.badge}</span>
         </div>
         <div style="font-size:20px;font-weight:900;color:#fff;letter-spacing:0.6px;margin-bottom:4px;">${escHtml(fwState.title || cfg.title)}</div>
         <p style="font-size:10.5px;color:#94a3b8;margin:0 0 10px 0;">${cfg.tagline}</p>
-        <div style="background:rgba(0,0,0,0.48);border:1px solid rgba(255,255,255,0.08);border-radius:6px;padding:10px;margin-bottom:10px;">
+        <div style="background:rgba(0,0,0,0.48);border:1px solid rgba(255,255,255,0.08);border-radius:4px;padding:10px;margin-bottom:10px;">
           <span style="font-size:8.5px;font-weight:900;color:#94a3b8;letter-spacing:1px;display:block;">SESSION NET PROFIT</span>
           <div style="font-size:30px;font-weight:900;font-family:monospace;color:${Number(fwState.winProfit) >= 0 ? cfg.accent : '#fb7185'};">${Number(fwState.winProfit) >= 0 ? `+$${Number(fwState.winProfit || 0).toFixed(2)}` : `-$${Math.abs(Number(fwState.winProfit || 0)).toFixed(2)}`}</div>
         </div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(84px, 1fr));gap:6px;margin-bottom:12px;font-family:monospace;">
-          <div style="background:rgba(0,0,0,0.38);padding:6px;border-radius:5px;border:1px solid rgba(255,255,255,0.06);">
+          <div style="background:rgba(0,0,0,0.38);padding:6px;border-radius:3px;border:1px solid rgba(255,255,255,0.06);">
             <span style="font-size:8px;color:#64748b;display:block;">BALANCE</span>
             <strong style="font-size:11.5px;color:#fff;">$${Number(fwState.currentBalance || tmState.currentBalance).toFixed(2)}</strong>
           </div>
-          <div style="background:rgba(0,0,0,0.38);padding:6px;border-radius:5px;border:1px solid rgba(255,255,255,0.06);">
+          <div style="background:rgba(0,0,0,0.38);padding:6px;border-radius:3px;border:1px solid rgba(255,255,255,0.06);">
             <span style="font-size:8px;color:#64748b;display:block;">WON / LOST</span>
             <strong style="font-size:11.5px;color:#34d399;">${fwState.winsCount}W / ${fwState.lossesCount}L</strong>
           </div>
-          <div style="background:rgba(0,0,0,0.38);padding:6px;border-radius:5px;border:1px solid rgba(255,255,255,0.06);">
+          <div style="background:rgba(0,0,0,0.38);padding:6px;border-radius:3px;border:1px solid rgba(255,255,255,0.06);">
             <span style="font-size:8px;color:#64748b;display:block;">WIN RATE</span>
             <strong style="font-size:11.5px;color:#38bdf8;">${fwState.winRate}%</strong>
           </div>
         </div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(115px, 1fr));gap:7px;">
-          <button data-fw-act="salvo" style="padding:9px;border-radius:5px;border:none;background:${cfg.btnBg};color:${cfg.btnCol};font-size:11px;font-weight:900;cursor:pointer;">💥 ${cfg.label} FX (${fwState.salvoCount})</button>
-          <button data-fw-act="claim" style="padding:9px;border-radius:5px;border:1px solid rgba(16,185,129,0.5);background:rgba(16,185,129,0.18);color:#6ee7b7;font-size:11px;font-weight:900;cursor:pointer;">✓ Claim Profit</button>
+          <button data-fw-act="salvo" style="padding:9px;border-radius:3px;border:none;background:${cfg.btnBg};color:${cfg.btnCol};font-size:11px;font-weight:900;cursor:pointer;">💥 ${cfg.label} FX (${fwState.salvoCount})</button>
+          <button data-fw-act="claim" style="padding:9px;border-radius:3px;border:1px solid rgba(16,185,129,0.5);background:rgba(16,185,129,0.18);color:#6ee7b7;font-size:11px;font-weight:900;cursor:pointer;">✓ Claim Profit</button>
         </div>
       </div>
     `;
@@ -6196,7 +6219,7 @@
             <strong style="font-size:13px;color:#fff;">HD P&L Share Card Generator</strong>
             <span style="display:block;font-size:9.5px;color:#64748b;">${escHtml(pnlShareState.data.title || 'Verified Session Report')}</span>
           </div>
-          <button data-sh-act="close" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);color:#cbd5e1;width:26px;height:26px;border-radius:5px;cursor:pointer;font-weight:900;">✕</button>
+          <button data-sh-act="close" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.14);color:#cbd5e1;width:26px;height:26px;border-radius:3px;cursor:pointer;font-weight:900;">✕</button>
         </div>
 
         <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:space-between;align-items:center;">
@@ -6212,19 +6235,19 @@
           </div>
         </div>
 
-        <div style="background:#050810;border:1px solid rgba(255,255,255,0.08);border-radius:6px;padding:6px;display:flex;justify-content:center;align-items:center;">
-          <canvas id="al-pnl-share-canvas" style="max-width:100%;max-height:48vh;border-radius:4px;display:block;"></canvas>
+        <div style="background:#050810;border:1px solid rgba(255,255,255,0.08);border-radius:4px;padding:6px;display:flex;justify-content:center;align-items:center;">
+          <canvas id="al-pnl-share-canvas" style="max-width:100%;max-height:48vh;border-radius:3px;display:block;"></canvas>
         </div>
 
         ${pnlShareState.toastMsg ? `<div style="font-size:10px;font-weight:800;color:#34d399;text-align:center;">${escHtml(pnlShareState.toastMsg)}</div>` : ''}
 
         <div style="display:flex;flex-wrap:wrap;gap:6px;">
-          <button data-sh-act="download" style="flex:1 1 98px;padding:8px 6px;border-radius:5px;border:none;background:#f59e0b;color:#000;font-weight:900;font-size:10.5px;cursor:pointer;">⬇ PNG</button>
-          <button data-sh-act="copyImg" style="flex:1 1 98px;padding:8px 6px;border-radius:5px;border:1px solid rgba(56,189,248,0.4);background:rgba(56,189,248,0.16);color:#67e8f9;font-weight:800;font-size:10.5px;cursor:pointer;">${pnlShareState.copiedImage ? '✓ Copied!' : '🖼 Copy Img'}</button>
-          <button data-sh-act="copyTxt" style="flex:1 1 98px;padding:8px 6px;border-radius:5px;border:1px solid rgba(255,255,255,0.15);background:rgba(255,255,255,0.06);color:#e2e8f0;font-weight:800;font-size:10.5px;cursor:pointer;">${pnlShareState.copiedText ? '✓ Copied!' : '📋 Copy Txt'}</button>
-          <button data-sh-act="nativeShare" style="flex:1 1 98px;padding:8px 6px;border-radius:5px;border:1px solid rgba(168,85,247,0.45);background:rgba(168,85,247,0.18);color:#e9d5ff;font-weight:900;font-size:10.5px;cursor:pointer;">📤 Share</button>
-          <a href="https://wa.me/?text=${shareText}" target="_blank" rel="noopener noreferrer" style="flex:1 1 98px;padding:8px 6px;border-radius:5px;border:1px solid rgba(16,185,129,0.45);background:rgba(16,185,129,0.18);color:#34d399;font-weight:900;font-size:10.5px;text-decoration:none;display:flex;align-items:center;justify-content:center;">WhatsApp</a>
-          <a href="https://t.me/share/url?url=&text=${shareText}" target="_blank" rel="noopener noreferrer" style="flex:1 1 98px;padding:8px 6px;border-radius:5px;border:1px solid rgba(56,189,248,0.5);background:rgba(14,165,233,0.18);color:#38bdf8;font-weight:900;font-size:10.5px;text-decoration:none;display:flex;align-items:center;justify-content:center;">Telegram</a>
+          <button data-sh-act="download" style="flex:1 1 98px;padding:8px 6px;border-radius:3px;border:none;background:#f59e0b;color:#000;font-weight:900;font-size:10.5px;cursor:pointer;">⬇ PNG</button>
+          <button data-sh-act="copyImg" style="flex:1 1 98px;padding:8px 6px;border-radius:3px;border:1px solid rgba(56,189,248,0.4);background:rgba(56,189,248,0.16);color:#67e8f9;font-weight:800;font-size:10.5px;cursor:pointer;">${pnlShareState.copiedImage ? '✓ Copied!' : '🖼 Copy Img'}</button>
+          <button data-sh-act="copyTxt" style="flex:1 1 98px;padding:8px 6px;border-radius:3px;border:1px solid rgba(255,255,255,0.15);background:rgba(255,255,255,0.06);color:#e2e8f0;font-weight:800;font-size:10.5px;cursor:pointer;">${pnlShareState.copiedText ? '✓ Copied!' : '📋 Copy Txt'}</button>
+          <button data-sh-act="nativeShare" style="flex:1 1 98px;padding:8px 6px;border-radius:3px;border:1px solid rgba(168,85,247,0.45);background:rgba(168,85,247,0.18);color:#e9d5ff;font-weight:900;font-size:10.5px;cursor:pointer;">📤 Share</button>
+          <a href="https://wa.me/?text=${shareText}" target="_blank" rel="noopener noreferrer" style="flex:1 1 98px;padding:8px 6px;border-radius:3px;border:1px solid rgba(16,185,129,0.45);background:rgba(16,185,129,0.18);color:#34d399;font-weight:900;font-size:10.5px;text-decoration:none;display:flex;align-items:center;justify-content:center;">WhatsApp</a>
+          <a href="https://t.me/share/url?url=&text=${shareText}" target="_blank" rel="noopener noreferrer" style="flex:1 1 98px;padding:8px 6px;border-radius:3px;border:1px solid rgba(56,189,248,0.5);background:rgba(14,165,233,0.18);color:#38bdf8;font-weight:900;font-size:10.5px;text-decoration:none;display:flex;align-items:center;justify-content:center;">Telegram</a>
         </div>
       </div>
     `;
@@ -6934,16 +6957,23 @@
       const paused = !!tmState.isPaused;
       const compact = !!tmState.compactMode;
       const isTest = !!(tmState.toggles && tmState.toggles.testMode);
-      if (card) card.classList.toggle('al-compact', compact);
-      if (pauseBtnEl) {
-        pauseBtnEl.textContent = paused ? '▶' : '⏸';
-        pauseBtnEl.classList.toggle('al-paused', paused);
-        pauseBtnEl.title = paused ? 'Resume Bot' : 'Pause Bot';
+      if (card) {
+        card.classList.toggle('al-compact', compact);
+        card.querySelectorAll('.aladdin-app-roam-orb, .aladdin-step-juggle-orb').forEach((orb) => {
+          orb.classList.toggle('al-orb-paused', paused);
+        });
       }
-      if (compactBtnEl) {
-        compactBtnEl.textContent = compact ? '⬜' : '―';
-        compactBtnEl.classList.toggle('al-compact-on', compact);
-        compactBtnEl.title = compact ? 'Restore Full HUD' : 'Compact Mode';
+      const dynPauseBtn = root ? root.querySelector('#al-pause-btn') : pauseBtnEl;
+      const dynCompactBtn = root ? root.querySelector('#al-compact-btn') : compactBtnEl;
+      if (dynPauseBtn) {
+        dynPauseBtn.textContent = paused ? '▶' : '⏸';
+        dynPauseBtn.classList.toggle('al-paused', paused);
+        dynPauseBtn.title = paused ? 'Resume Bot' : 'Pause Bot';
+      }
+      if (dynCompactBtn) {
+        dynCompactBtn.textContent = compact ? '⬜' : '―';
+        dynCompactBtn.classList.toggle('al-compact-on', compact);
+        dynCompactBtn.title = compact ? 'Restore Full HUD' : 'Compact Mode';
       }
       if (testBadgeEl) {
         testBadgeEl.style.display = isTest ? 'inline-flex' : 'none';
@@ -9371,7 +9401,7 @@
     }
   }
 
-  function clampFloatingBounds() {
+  function clampFloatingBounds(strictOpenFit) {
     if (!root || !card) return;
     if (card.classList.contains('fullscreen')) {
       syncResponsiveCardLayout();
@@ -9390,12 +9420,43 @@
       syncResponsiveCardLayout();
       return;
     }
+
     let nextL = rect.left;
     let nextT = rect.top;
-    if (rect.right > winW - 6) nextL = Math.max(6, winW - rect.width - 6);
-    if (rect.left < 6) nextL = 6;
-    if (rect.bottom > winH - 6) nextT = Math.max(6, winH - rect.height - 6);
-    if (rect.top < 6) nextT = 6;
+
+    if (!isCardExpanded) {
+      const bW = Math.max(48, (bubble && bubble.offsetWidth) || rect.width || 56);
+      const bH = Math.max(48, (bubble && bubble.offsetHeight) || rect.height || 56);
+      nextL = Math.max(2, Math.min(Math.max(2, winW - bW - 2), rect.left));
+      nextT = Math.max(2, Math.min(Math.max(2, winH - bH - 2), rect.top));
+      if (Math.abs(nextL - rect.left) > 1 || Math.abs(nextT - rect.top) > 1) {
+        root.style.left = `${nextL}px`;
+        root.style.top = `${nextT}px`;
+        root.style.right = 'auto';
+        savedLayout.left = nextL;
+        savedLayout.top = nextT;
+        savedLayout.bubbleLeft = nextL;
+        savedLayout.bubbleTop = nextT;
+      }
+      syncResponsiveCardLayout();
+      return;
+    }
+
+    const cardW = Math.max(196, card.offsetWidth || rect.width || savedLayout.width || 304);
+    const cardH = Math.max(205, card.offsetHeight || rect.height || savedLayout.height || 468);
+    if (strictOpenFit) {
+      const maxOpenL = Math.max(6, winW - cardW - 6);
+      const maxOpenT = Math.max(6, winH - cardH - 6);
+      nextL = Math.max(6, Math.min(maxOpenL, rect.left));
+      nextT = Math.max(6, Math.min(maxOpenT, rect.top));
+    } else {
+      const minL = -(cardW - 48);
+      const maxL = Math.max(minL, winW - 48);
+      const minT = -(cardH - 44);
+      const maxT = Math.max(minT, winH - 38);
+      nextL = Math.max(minL, Math.min(maxL, rect.left));
+      nextT = Math.max(minT, Math.min(maxT, rect.top));
+    }
 
     if (Math.abs(nextL - rect.left) > 1 || Math.abs(nextT - rect.top) > 1) {
       root.style.left = `${nextL}px`;
@@ -10052,7 +10113,7 @@
             <button data-tools-act="togglePayload" class="al-tm-btn-sec">${toolsUIState.showPayloadModal ? 'Hide JSON' : 'Payload JSON'}</button>
             <button data-tools-act="saveWebhook" class="al-tm-cta-amber" style="padding:6px 8px;font-size:10px;">${toolsUIState.saveFeedback ? '✓ Saved!' : 'Save Config'}</button>
           </div>
-          ${toolsUIState.showPayloadModal ? `<pre style="margin:0;padding:7px;border-radius:6px;background:#0a0e16;border:1px solid #1e273a;color:#6ee7b7;font-size:8.5px;overflow-x:auto;white-space:pre-wrap;word-break:break-word;">${escHtml(samplePayload)}</pre>` : ''}
+          ${toolsUIState.showPayloadModal ? `<pre style="margin:0;padding:7px;border-radius:3px;background:#0a0e16;border:1px solid #1e273a;color:#6ee7b7;font-size:8.5px;overflow-x:auto;white-space:pre-wrap;word-break:break-word;">${escHtml(samplePayload)}</pre>` : ''}
         </div>
 
         <!-- 4. SESSION HISTORY & DATA EXPORT -->
@@ -10066,7 +10127,7 @@
             <button data-tools-act="exportJSON" class="al-tm-btn-sec" style="color:#38bdf8;border-color:rgba(56,189,248,0.4);">⬇ Export JSON</button>
           </div>
           ${toolsUIState.confirmClearLogs ? `
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap;padding:7px;border-radius:6px;background:rgba(244,63,94,0.14);border:1px solid rgba(244,63,94,0.48);">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap;padding:7px;border-radius:3px;background:rgba(244,63,94,0.14);border:1px solid rgba(244,63,94,0.48);">
               <span style="font-size:9.5px;font-weight:800;color:#fda4af;">Delete all ${tmState.sessionLogs.length} session logs?</span>
               <div style="display:flex;gap:4px;flex-wrap:wrap;">
                 <button data-tools-act="confirmClearLogs" class="al-micro-btn" style="background:#f43f5e;color:#fff;border-color:#f43f5e;">Yes, Clear</button>
@@ -10283,14 +10344,16 @@
     const maskMoney = (v) => formatTMMoneyMask(v, sym);
 
     const topBar = `
-      <div class="al-tm-card-head">
+      <div class="al-tm-card-head" style="flex-wrap:wrap;gap:5px;">
         <div style="display:flex;align-items:center;gap:6px;min-width:0;">
-          <span style="font-size:10.5px;font-weight:800;letter-spacing:0.4px;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Trade Manager</span>
+          <span class="al-tm-head-title" style="font-size:10.5px;font-weight:800;letter-spacing:0.4px;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Trade Manager</span>
         </div>
-        <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+        <div style="display:flex;align-items:center;gap:3px;flex-wrap:wrap;margin-left:auto;flex-shrink:0;">
           <span class="al-tag-sq" style="background:rgba(56,189,248,0.1);color:#7dd3fc;border-color:rgba(56,189,248,0.28);" title="Session Counter &amp; Daily Goal">S#${tmState.sessionCounter} · ${dailyGoals.todayDoneCount}/${dailyGoals.sessionsRequired}</span>
           <button data-tm-act="toggleSync" class="al-tag-sq" style="cursor:pointer;${tmState.autoSyncPO ? 'background:rgba(16,185,129,0.12);color:#34d399;border-color:rgba(16,185,129,0.36);' : 'background:rgba(255,255,255,0.04);color:#94a3b8;border-color:rgba(255,255,255,0.12);'}" title="Auto-sync PO Balance, Payout &amp; Asset">PO ${tmState.autoSyncPO ? 'SYNC' : 'MAN'}</button>
           <span class="al-tag-sq" style="${poAccountType === 'REAL' ? 'background:rgba(16,185,129,0.14);color:#34d399;border-color:rgba(16,185,129,0.5);' : 'background:rgba(245,158,11,0.14);color:#fbbf24;border-color:rgba(245,158,11,0.5);'}">${poAccountType}</span>
+          <button type="button" class="al-ctrl-btn ${tmState.isPaused ? 'al-paused' : ''}" id="al-pause-btn" data-tm-act="togglePause" title="${tmState.isPaused ? 'Resume Bot' : 'Pause Bot'}">${tmState.isPaused ? '▶' : '⏸'}</button>
+          <button type="button" class="al-ctrl-btn ${tmState.compactMode ? 'al-compact-on' : ''}" id="al-compact-btn" data-tm-act="toggleCompact" title="${tmState.compactMode ? 'Restore Full HUD' : 'Compact Mode'}">${tmState.compactMode ? '⬜' : '―'}</button>
         </div>
       </div>
 
@@ -10318,7 +10381,7 @@
             <strong style="color:#34d399;">${goalsStats.ptOn ? maskMoney(goalsStats.ptAmt) : `-${goalsStats.slPct}% SL`}</strong>
           </span>
         </div>
-        <div style="height:4px;background:#0a0e16;border-radius:999px;overflow:hidden;border:1px solid #1e273a;">
+        <div style="height:4px;background:#0a0e16;border-radius:2px;overflow:hidden;border:1px solid #1e273a;">
           <div style="height:100%;width:${goalsStats.progressPct.toFixed(1)}%;background:${(goalsStats.madeSoFar || 0) >= 0 ? '#10b981' : '#f43f5e'};transition:width 0.3s ease;"></div>
         </div>
       </div>
@@ -10496,7 +10559,7 @@
               { id: 'PARADOX', label: 'Paradox' }
             ].map(e => `<button data-tm-eng="${e.id}" class="al-tm-seg-btn ${tmState.engineMode === e.id ? 'active' : ''}">${e.label}</button>`).join('')}
           </div>
-          <button data-tm-act="toggleAutoStake" class="al-micro-btn" style="flex-shrink:0;border-radius:6px;${autoApplyStake ? 'background:rgba(16,185,129,0.16);border-color:rgba(16,185,129,0.5);color:#34d399;' : ''}">Auto: ${autoApplyStake ? 'ON' : 'OFF'}</button>
+          <button data-tm-act="toggleAutoStake" class="al-micro-btn" style="flex-shrink:0;border-radius:3px;${autoApplyStake ? 'background:rgba(16,185,129,0.16);border-color:rgba(16,185,129,0.5);color:#34d399;' : ''}">Auto: ${autoApplyStake ? 'ON' : 'OFF'}</button>
         </div>
 
         ${pxCooldownActive ? `
@@ -10526,14 +10589,19 @@
               </div>
             </div>
             <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
-              <button data-tm-act="applyNextToPO" class="al-micro-btn" style="background:rgba(56,189,248,0.16);border-color:rgba(56,189,248,0.5);color:#7dd3fc;height:26px;padding:0 10px;border-radius:6px;font-weight:800;" title="Push stake into Pocket Option">→ PO</button>
-              <button data-tm-act="copyStake" class="al-micro-btn" style="height:26px;padding:0 8px;border-radius:6px;display:inline-flex;align-items:center;gap:3px;" title="Copy stake to clipboard">${tmCopyFeedback ? AL_SVG.check : AL_SVG.copy}</button>
+              <button data-tm-act="applyNextToPO" class="al-micro-btn" style="background:rgba(56,189,248,0.16);border-color:rgba(56,189,248,0.5);color:#7dd3fc;height:26px;padding:0 10px;border-radius:3px;font-weight:800;" title="Push stake into Pocket Option">→ PO</button>
+              <button data-tm-act="copyStake" class="al-micro-btn" style="height:26px;padding:0 8px;border-radius:3px;display:inline-flex;align-items:center;gap:3px;" title="Copy stake to clipboard">${tmCopyFeedback ? AL_SVG.check : AL_SVG.copy}</button>
             </div>
           </div>
           <div style="margin-top:6px;display:flex;align-items:center;max-width:100%;overflow:hidden;">${stageBadge}</div>
         </div>
 
-        <div class="al-tm-steps-grid">${stepBoxes}</div>
+        <div class="al-tm-steps-grid">
+          <span class="aladdin-step-juggle-orb juggle-a${tmState.isPaused ? ' al-orb-paused' : ''}"></span>
+          <span class="aladdin-step-juggle-orb juggle-b${tmState.isPaused ? ' al-orb-paused' : ''}"></span>
+          <span class="aladdin-step-juggle-orb juggle-c${tmState.isPaused ? ' al-orb-paused' : ''}"></span>
+          ${stepBoxes}
+        </div>
 
         <div class="al-tm-kpi6">
           <div class="al-tm-kpi6-row">
@@ -10587,7 +10655,7 @@
           <div class="al-tm-grid2" style="gap:7px;">
             <div class="al-tm-tile" style="display:flex;flex-direction:column;gap:5px;">
               <span class="al-tm-lbl" style="color:#fbbf24;">PROFIT TARGET</span>
-              <div style="display:flex;align-items:center;gap:4px;background:#0a0e16;border:1px solid #1e273a;border-radius:6px;padding:3px 6px;">
+              <div style="display:flex;align-items:center;gap:4px;background:#0a0e16;border:1px solid #1e273a;border-radius:3px;padding:3px 6px;">
                 <span style="font-size:11px;font-weight:800;color:#94a3b8;">${sym}</span>
                 <input type="number" min="1" step="5" id="al-tm-goal-pt" value="${gc.profitTargetAmount}" style="width:100%;background:transparent;border:none;color:#f8fafc;font-size:12px;font-weight:800;outline:none;font-variant-numeric:tabular-nums;" />
               </div>
@@ -10598,7 +10666,7 @@
             </div>
             <div class="al-tm-tile" style="display:flex;flex-direction:column;gap:5px;">
               <span class="al-tm-lbl" style="color:#fda4af;">STOP LOSS</span>
-              <div style="display:flex;align-items:center;gap:4px;background:#0a0e16;border:1px solid #1e273a;border-radius:6px;padding:3px 6px;">
+              <div style="display:flex;align-items:center;gap:4px;background:#0a0e16;border:1px solid #1e273a;border-radius:3px;padding:3px 6px;">
                 <input type="number" min="1" max="95" step="1" id="al-tm-goal-sl" value="${gc.stopLossPercent}" style="width:100%;background:transparent;border:none;color:#f8fafc;font-size:12px;font-weight:800;outline:none;font-variant-numeric:tabular-nums;" />
                 <span style="font-size:11px;font-weight:800;color:#94a3b8;">%</span>
               </div>
@@ -10630,29 +10698,29 @@
                 <span class="al-tm-lbl" style="color:#94a3b8;">PROGRESS</span>
                 <strong style="color:#34d399;font-size:10.5px;">${goalsStats.progressPct.toFixed(1)}%</strong>
               </div>
-              <div style="height:6px;background:#0a0e16;border-radius:999px;overflow:hidden;border:1px solid #1e273a;">
+              <div style="height:6px;background:#0a0e16;border-radius:3px;overflow:hidden;border:1px solid #1e273a;">
                 <div style="height:100%;width:${goalsStats.progressPct.toFixed(1)}%;background:#10b981;transition:width 0.3s ease;"></div>
               </div>
             </div>
           ` : ''}
 
           ${goalsStats.isProfitGoalHit ? `
-            <div style="background:rgba(6,78,59,0.35);border:1px solid rgba(16,185,129,0.55);border-radius:6px;padding:8px 9px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10px;color:#a7f3d0;">
+            <div style="background:rgba(6,78,59,0.35);border:1px solid rgba(16,185,129,0.55);border-radius:3px;padding:8px 9px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10px;color:#a7f3d0;">
               <span><strong>Target Hit!</strong> Made +${maskMoney(goalsStats.madeSoFar || 0)} from ${maskMoney(goalsStats.startedFrom)}.</span>
               <button data-tm-act="restartGoalRun" class="al-micro-btn" style="background:#10b981;border-color:#34d399;color:#04120c;font-weight:900;flex-shrink:0;">New Run</button>
             </div>
           ` : goalsStats.isGoalStopLossHit ? `
-            <div style="background:rgba(136,19,55,0.35);border:1px solid rgba(244,63,94,0.55);border-radius:6px;padding:8px 9px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10px;color:#fecdd3;">
+            <div style="background:rgba(136,19,55,0.35);border:1px solid rgba(244,63,94,0.55);border-radius:3px;padding:8px 9px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10px;color:#fecdd3;">
               <span><strong>Stop Loss Triggered</strong> at ${maskMoney(goalsStats.stopLossAt || 0)}. Switch off to reset.</span>
               <button data-tm-act="resetGoalRun" class="al-micro-btn" style="background:#f43f5e;border-color:#fb7185;color:#fff;font-weight:900;flex-shrink:0;">Stop Run</button>
             </div>
           ` : goalsStats.runActive ? `
-            <div style="background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.4);border-radius:6px;padding:7px 9px;font-size:10px;line-height:1.4;color:#fde68a;">
+            <div style="background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.4);border-radius:3px;padding:7px 9px;font-size:10px;line-height:1.4;color:#fde68a;">
               Running from <strong>${maskMoney(goalsStats.startedFrom)}</strong>.${!goalsStats.slOn ? ' No stop loss on this run.' : ` Stop loss at <strong>${maskMoney(goalsStats.stopLossAt)}</strong>.`} Switch both off to stop and clear it.
             </div>
             <button data-tm-act="resetGoalRun" class="al-tm-btn-sec" style="color:#fda4af;border-color:rgba(244,63,94,0.38);">Stop &amp; Clear Goal Run</button>
           ` : `
-            <div style="background:#10141e;border:1px solid #1b2233;border-radius:6px;padding:8px 9px;font-size:10px;line-height:1.45;color:#94a3b8;">
+            <div style="background:#10141e;border:1px solid #1b2233;border-radius:3px;padding:8px 9px;font-size:10px;line-height:1.45;color:#94a3b8;">
               Switch on a profit target, a stop loss, or both. The run starts from your balance the moment you do.
             </div>
           `}
@@ -10671,7 +10739,7 @@
             <div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px;">
               <button data-tm-act="pullPOBal" class="al-micro-btn" style="background:rgba(16,185,129,0.16);border-color:rgba(16,185,129,0.45);color:#34d399;">PO Sync</button>
               <button data-tm-act="copyBalance" class="al-micro-btn" style="background:rgba(56,189,248,0.16);border-color:rgba(56,189,248,0.45);color:#7dd3fc;">Copy</button>
-              <input type="number" step="0.01" id="al-tm-set-bal" value="${tmState.balance}" style="width:78px;height:22px;background:#0a0e16;border:1px solid rgba(56,189,248,0.38);border-radius:6px;padding:0 6px;font-size:11px;font-weight:800;text-align:right;color:#34d399;outline:none;font-variant-numeric:tabular-nums;" />
+              <input type="number" step="0.01" id="al-tm-set-bal" value="${tmState.balance}" style="width:78px;height:22px;background:#0a0e16;border:1px solid rgba(56,189,248,0.38);border-radius:3px;padding:0 6px;font-size:11px;font-weight:800;text-align:right;color:#34d399;outline:none;font-variant-numeric:tabular-nums;" />
             </div>
           </div>
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;border-top:1px solid #1b2233;padding-top:6px;font-size:9.5px;">
@@ -11207,7 +11275,7 @@
             ${[1, 2, 3, 4, 5].map(r => `<button data-j-rate="${r}" style="background:transparent;border:none;cursor:pointer;font-size:14px;color:${r <= chState.draftJournal.rating ? '#fbbf24' : '#334155'};">★</button>`).join('')}
           </div>
         </div>
-        <textarea id="al-j-notes" rows="2" placeholder="Detail your setups, mistakes, and tactical wins..." style="width:100%;background:#0a0e16;border:1px solid #1e273a;border-radius:6px;color:#e2e8f0;font-size:10.5px;padding:6px;outline:none;resize:vertical;box-sizing:border-box;">${escHtml(chState.draftJournal.notes)}</textarea>
+        <textarea id="al-j-notes" rows="2" placeholder="Detail your setups, mistakes, and tactical wins..." style="width:100%;background:#0a0e16;border:1px solid #1e273a;border-radius:3px;color:#e2e8f0;font-size:10.5px;padding:6px;outline:none;resize:vertical;box-sizing:border-box;">${escHtml(chState.draftJournal.notes)}</textarea>
         <div class="al-tm-grid2" style="gap:5px;">
           <button data-ch-act="cancelJournal" class="al-tm-btn-sec">Cancel</button>
           <button data-ch-act="saveJournal" class="al-tm-cta-amber" style="padding:6px;">Commit Journal</button>
@@ -11233,7 +11301,7 @@
         </div>
         <div style="display:flex;align-items:center;gap:4px;">
           <span style="font-size:9px;color:#94a3b8;font-weight:700;">Pay</span>
-          <input type="number" id="al-ch-payout" min="10" max="100" value="${payPct}" style="width:40px;background:#0a0e16;border:1px solid ${isLowPayout ? 'rgba(244,63,94,0.65)' : '#1e273a'};border-radius:6px;color:${isLowPayout ? '#fb7185' : '#34d399'};font-family:monospace;font-weight:800;font-size:11px;padding:2px 4px;text-align:center;" />
+          <input type="number" id="al-ch-payout" min="10" max="100" value="${payPct}" style="width:40px;background:#0a0e16;border:1px solid ${isLowPayout ? 'rgba(244,63,94,0.65)' : '#1e273a'};border-radius:3px;color:${isLowPayout ? '#fb7185' : '#34d399'};font-family:monospace;font-weight:800;font-size:11px;padding:2px 4px;text-align:center;" />
           <span style="font-size:10px;color:#64748b;">%</span>
           <button data-ch-act="syncPayoutPO" class="al-micro-btn" style="${!chState.payoutManual ? 'color:#34d399;border-color:rgba(16,185,129,0.45);' : 'color:#fbbf24;border-color:rgba(245,158,11,0.45);'}" title="Sync Live PO Payout">${chState.payoutManual ? 'MAN' : 'PO'}</button>
         </div>
@@ -11273,7 +11341,7 @@
         <div class="al-tm-box" style="padding:7px 8px;border-color:rgba(245,158,11,0.5);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
           <div style="display:flex;align-items:center;gap:5px;min-width:0;">
             <span style="font-size:9.5px;font-weight:800;color:#fbbf24;">Start Seed (${sym})</span>
-            <input type="number" step="0.01" min="1" id="al-px-custom-seed" value="${chState.customSeeds[chState.activeMode] || activePlan.phases[0].start}" style="width:74px;height:24px;background:#0a0e16;border:1px solid rgba(245,158,11,0.5);border-radius:6px;color:#fff;font-family:monospace;font-weight:800;font-size:11px;padding:0 6px;outline:none;" />
+            <input type="number" step="0.01" min="1" id="al-px-custom-seed" value="${chState.customSeeds[chState.activeMode] || activePlan.phases[0].start}" style="width:74px;height:24px;background:#0a0e16;border:1px solid rgba(245,158,11,0.5);border-radius:3px;color:#fff;font-family:monospace;font-weight:800;font-size:11px;padding:0 6px;outline:none;" />
           </div>
           <div style="display:flex;gap:4px;">
             <button data-ch-act="applyCustomSeed" class="al-micro-btn" style="background:#f59e0b;border-color:#fbbf24;color:#090d16;font-weight:900;">Apply ${chState.activeMode}</button>
@@ -11315,7 +11383,7 @@
             </div>
             <div style="font-size:9px;font-weight:800;color:${sty.accent};text-transform:uppercase;">${escHtml(activePlan.subtitle)}</div>
           </div>
-          <div style="text-align:right;background:#0a0e16;padding:4px 7px;border-radius:6px;border:1px solid #1e273a;flex-shrink:0;">
+          <div style="text-align:right;background:#0a0e16;padding:4px 7px;border-radius:3px;border:1px solid #1e273a;flex-shrink:0;">
             <span id="al-ch-timer-disp" style="font-size:13px;font-family:monospace;font-weight:900;color:#fff;">${chState.timerId ? formatMMSS(chState.timerLeft) : '00:00'}</span>
             <span style="display:block;font-size:7.5px;font-weight:800;text-transform:uppercase;color:${chState.timerLabel === 'Wait' ? '#fb7185' : chState.timerLabel === 'Rest' ? '#34d399' : '#7dd3fc'};">${escHtml(chState.timerLabel || 'Standby')}</span>
           </div>
@@ -11364,7 +11432,7 @@
             <div class="al-tm-box" style="padding:7px;display:flex;flex-direction:column;gap:6px;${!isPhaseUnlocked ? 'opacity:0.75;background:#0a0e16;border-color:#1b2233;' : isRunningInTM ? 'border-color:rgba(56,189,248,0.55);background:rgba(56,189,248,0.06);' : ''}">
               <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;">
                 <div style="display:flex;align-items:center;gap:6px;min-width:0;">
-                  <div style="width:22px;height:22px;border-radius:6px;background:${isPhaseUnlocked ? sty.bg : '#0f141f'};border:1px solid ${isPhaseUnlocked ? sty.border : '#1b2233'};display:flex;align-items:center;justify-content:center;font-weight:900;font-size:11px;color:${isPhaseUnlocked ? sty.accent : '#64748b'};flex-shrink:0;">${isPhaseUnlocked ? (pIdx + 1) : '🔒'}</div>
+                  <div style="width:22px;height:22px;border-radius:3px;background:${isPhaseUnlocked ? sty.bg : '#0f141f'};border:1px solid ${isPhaseUnlocked ? sty.border : '#1b2233'};display:flex;align-items:center;justify-content:center;font-weight:900;font-size:11px;color:${isPhaseUnlocked ? sty.accent : '#64748b'};flex-shrink:0;">${isPhaseUnlocked ? (pIdx + 1) : '🔒'}</div>
                   <div style="min-width:0;">
                     <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
                       <strong style="font-size:11.5px;color:${isPhaseUnlocked ? '#fff' : '#94a3b8'};">${escHtml(phase.title)}</strong>
@@ -11399,9 +11467,9 @@
 
                   if (isLocked) {
                     return `
-                      <button type="button" disabled data-ch-step="${pIdx}:${tIdx}" style="padding:5px 4px;border-radius:6px;text-align:left;cursor:not-allowed;opacity:0.58;border:1px solid #1b2233;background:#0f141f;display:flex;flex-direction:column;gap:2px;min-width:0;">
+                      <button type="button" disabled data-ch-step="${pIdx}:${tIdx}" style="padding:5px 4px;border-radius:3px;text-align:left;cursor:not-allowed;opacity:0.58;border:1px solid #1b2233;background:#0f141f;display:flex;flex-direction:column;gap:2px;min-width:0;">
                         <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
-                          <span style="font-size:8px;font-weight:900;padding:0 3px;border-radius:4px;background:rgba(255,255,255,0.05);color:#64748b;">🔒</span>
+                          <span style="font-size:8px;font-weight:900;padding:0 3px;border-radius:2px;background:rgba(255,255,255,0.05);color:#64748b;">🔒</span>
                           <span style="font-size:7px;font-weight:800;text-transform:uppercase;color:#64748b;">Locked</span>
                         </div>
                         <span style="font-size:10.5px;font-weight:900;font-family:monospace;color:#64748b;">${sym}••••</span>
@@ -11411,9 +11479,9 @@
                   }
 
                   return `
-                    <button type="button" data-ch-step="${pIdx}:${tIdx}" style="padding:5px 4px;border-radius:6px;text-align:left;cursor:pointer;border:1px solid ${isDone ? 'rgba(16,185,129,0.55)' : wasLost ? 'rgba(244,63,94,0.55)' : isPeak ? 'rgba(245,158,11,0.55)' : 'rgba(56,189,248,0.5)'};background:${isDone ? 'rgba(16,185,129,0.16)' : wasLost ? 'rgba(244,63,94,0.16)' : isPeak ? 'rgba(245,158,11,0.14)' : 'rgba(56,189,248,0.12)'};display:flex;flex-direction:column;gap:2px;min-width:0;transition:transform 0.2s cubic-bezier(0.34,1.56,0.64,1);">
+                    <button type="button" data-ch-step="${pIdx}:${tIdx}" style="padding:5px 4px;border-radius:3px;text-align:left;cursor:pointer;border:1px solid ${isDone ? 'rgba(16,185,129,0.55)' : wasLost ? 'rgba(244,63,94,0.55)' : isPeak ? 'rgba(245,158,11,0.55)' : 'rgba(56,189,248,0.5)'};background:${isDone ? 'rgba(16,185,129,0.16)' : wasLost ? 'rgba(244,63,94,0.16)' : isPeak ? 'rgba(245,158,11,0.14)' : 'rgba(56,189,248,0.12)'};display:flex;flex-direction:column;gap:2px;min-width:0;transition:transform 0.2s cubic-bezier(0.34,1.56,0.64,1);">
                       <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
-                        <span style="font-size:8px;font-weight:900;padding:0 3px;border-radius:4px;background:${isDone ? '#10b981' : wasLost ? '#f43f5e' : '#38bdf8'};color:#000;">${isDone ? '✓' : tIdx + 1}</span>
+                        <span style="font-size:8px;font-weight:900;padding:0 3px;border-radius:2px;background:${isDone ? '#10b981' : wasLost ? '#f43f5e' : '#38bdf8'};color:#000;">${isDone ? '✓' : tIdx + 1}</span>
                         <span style="font-size:7px;font-weight:800;text-transform:uppercase;color:${isDone ? '#34d399' : isPeak ? '#fbbf24' : '#38bdf8'};">${roleLbl}</span>
                       </div>
                       <span style="font-size:10.5px;font-weight:900;font-family:monospace;color:${isDone ? '#6ee7b7' : '#f8fafc'};">${sym}${amt.toFixed(2)}</span>
@@ -11424,7 +11492,7 @@
               </div>
 
               ${isCurPeak ? `
-                <div style="padding:3px 6px;border-radius:6px;background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.38);color:#fde68a;font-size:8.5px;font-weight:800;text-align:center;">
+                <div style="padding:3px 6px;border-radius:3px;background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.38);color:#fde68a;font-size:8.5px;font-weight:800;text-align:center;">
                   ⚡ PEAK STEP SNIPER ALERT · Step ${nextIdx + 1}/${phase.trades.length} (${sym}${nextAmt.toFixed(2)}) · Take A++ Confluence Only!
                 </div>
               ` : ''}
@@ -11441,7 +11509,7 @@
               </div>
 
               ${isPhaseDone ? `
-                <div style="padding:6px 8px;border-radius:6px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.4);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;font-family:monospace;font-size:9.5px;">
+                <div style="padding:6px 8px;border-radius:3px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.4);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;font-family:monospace;font-size:9.5px;">
                   <div><span style="color:#64748b;display:block;font-size:7.5px;">FINAL VALUE</span><strong style="color:#fff;">${sym}${finalVal.toFixed(2)}</strong></div>
                   <div><span style="color:#64748b;display:block;font-size:7.5px;">VAULT LOCKED</span><strong style="color:#34d399;">${sym}${reserved.toFixed(2)}</strong></div>
                   <div style="text-align:right;"><span style="color:#64748b;display:block;font-size:7.5px;">${nextPh ? 'NEXT PHASE' : 'CYCLE STATUS'}</span><strong style="color:${nextPh ? '#38bdf8' : '#fbbf24'};">${nextPh ? `${sym}${nextPh.start.toFixed(2)}` : '🏆 COMPLETE'}</strong></div>
@@ -11817,8 +11885,10 @@
 
     root = document.createElement('div');
     root.id = 'aladdin-floating-root';
-    const posCss = savedLayout.left !== null && savedLayout.top !== null
-      ? `left: ${savedLayout.left}px; top: ${savedLayout.top}px; right: auto;`
+    const initBubbleLeft = savedLayout.bubbleLeft !== null ? savedLayout.bubbleLeft : savedLayout.left;
+    const initBubbleTop = savedLayout.bubbleTop !== null ? savedLayout.bubbleTop : savedLayout.top;
+    const posCss = initBubbleLeft !== null && initBubbleTop !== null
+      ? `left: ${initBubbleLeft}px; top: ${initBubbleTop}px; right: auto;`
       : `top: 72px; right: 12px;`;
 
     const initW = Math.min(Math.max(196, savedLayout.width || 304), Math.max(196, window.innerWidth - 14));
@@ -11901,15 +11971,16 @@
         }
 
         #aladdin-bubble {
-          width: 46px; height: 46px; border-radius: 14px;
-          background: #0c1017;
-          border: 1px solid rgba(245, 158, 11, 0.35);
-          box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
+          width: 60px; height: 60px; border-radius: 50%;
+          background: radial-gradient(circle at 32% 28%, #162033 0%, #0c1017 72%);
+          border: 1.5px solid rgba(245, 158, 11, 0.48);
+          box-shadow: 0 8px 22px rgba(0, 0, 0, 0.58), 0 0 12px rgba(245, 158, 11, 0.16);
           display: flex; flex-direction: column; align-items: center; justify-content: center;
           cursor: pointer; transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.2s, box-shadow 0.2s; position: relative;
+          overflow: visible;
           touch-action: none;
         }
-        #aladdin-bubble:hover { transform: scale(1.06); border-color: rgba(245, 158, 11, 0.65); }
+        #aladdin-bubble:hover { transform: scale(1.06); border-color: rgba(245, 158, 11, 0.75); }
         #aladdin-bubble:active { transform: scale(0.92); }
         #aladdin-bubble.flash-call { animation: alBorderPulseCallHigh 0.65s ease-in-out infinite; }
         #aladdin-bubble.flash-put { animation: alBorderPulsePutHigh 0.65s ease-in-out infinite; }
@@ -11938,18 +12009,30 @@
         #aladdin-bubble[data-glow-level="turbo"].steady-put {
           box-shadow: 0 0 22px rgba(244, 63, 94, 0.68) !important;
         }
-        #aladdin-bubble .genie-icon { display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+        #aladdin-bubble .genie-icon {
+          display: inline-flex; align-items: center; justify-content: center;
+          font-size: 30px; line-height: 1; user-select: none;
+          filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.55));
+        }
         #aladdin-bubble .mini-badge {
-          font-size: 8.5px; font-weight: 700; color: #34d399; background: #0c1017;
-          padding: 1px 6px; border-radius: 999px; border: 1px solid #1b2233;
-          position: absolute; bottom: -7px; white-space: nowrap; font-variant-numeric: tabular-nums;
-          box-shadow: 0 2px 6px rgba(0,0,0,0.45);
+          font-size: 9px; font-weight: 800; color: #34d399; background: #0c1017;
+          padding: 1px 6px; border-radius: 3px; border: 1px solid #1e293b;
+          position: absolute; bottom: -6px; left: 50%; transform: translateX(-50%);
+          white-space: nowrap; font-variant-numeric: tabular-nums;
+          box-shadow: 0 2px 6px rgba(0,0,0,0.5); z-index: 2;
+        }
+        @keyframes alBubbleSignalPulse {
+          from { opacity: 0.94; transform: translateX(-50%) scale(1); }
+          to { opacity: 1; transform: translateX(-50%) scale(1.04); }
         }
         #al-bubble-signal-pill {
-          display: none; position: absolute; top: -8px; right: -8px;
-          font-size: 8px; font-weight: 800; color: #fff; padding: 2px 6px;
-          border-radius: 999px; border: 1px solid #34d399; white-space: nowrap;
-          box-shadow: 0 3px 8px rgba(0,0,0,0.5); animation: pulseAlert 0.6s infinite alternate;
+          display: none; position: absolute; top: calc(100% + 9px); left: 50%;
+          transform: translateX(-50%);
+          font-size: 8px; font-weight: 800; color: #fff; padding: 1.5px 6px;
+          border-radius: 3px; border: 1px solid #34d399; white-space: nowrap;
+          font-variant-numeric: tabular-nums; letter-spacing: 0.2px;
+          box-shadow: 0 3px 8px rgba(0,0,0,0.55); z-index: 3;
+          animation: alBubbleSignalPulse 0.6s infinite alternate;
         }
 
         #aladdin-card {
@@ -11961,13 +12044,149 @@
           container-type: inline-size;
           background: #0c1017;
           border: 1px solid #1b2233;
-          border-radius: 10px;
+          border-radius: 4px;
           box-shadow: 0 18px 44px rgba(0, 0, 0, 0.72);
           color: #f1f5f9; overflow: hidden;
           flex-direction: column; position: relative; transition: border-color 0.2s, box-shadow 0.2s;
           font-variant-numeric: tabular-nums;
           box-sizing: border-box;
         }
+        @keyframes aladdinOrbColorCycle {
+          0%, 100% {
+            background: #34d399;
+            box-shadow: 0 0 9px 2px rgba(16, 185, 129, 0.85), 0 0 18px 5px rgba(52, 211, 153, 0.4);
+          }
+          20% {
+            background: #22d3ee;
+            box-shadow: 0 0 9px 2px rgba(6, 182, 212, 0.85), 0 0 18px 5px rgba(34, 211, 238, 0.4);
+          }
+          40% {
+            background: #fbbf24;
+            box-shadow: 0 0 9px 2px rgba(245, 158, 11, 0.88), 0 0 18px 5px rgba(251, 191, 36, 0.42);
+          }
+          60% {
+            background: #f472b6;
+            box-shadow: 0 0 9px 2px rgba(236, 72, 153, 0.88), 0 0 18px 5px rgba(244, 114, 182, 0.42);
+          }
+          80% {
+            background: #a78bfa;
+            box-shadow: 0 0 9px 2px rgba(139, 92, 246, 0.88), 0 0 18px 5px rgba(167, 139, 250, 0.42);
+          }
+        }
+        @keyframes aladdinStepJuggleA {
+          0%   { left: 6%;  top: 18%; transform: translate(-50%, -50%) scale(0.95); }
+          18%  { left: 32%; top: 82%; transform: translate(-50%, -50%) scale(1.1); }
+          36%  { left: 64%; top: 14%; transform: translate(-50%, -50%) scale(0.9); }
+          54%  { left: 93%; top: 76%; transform: translate(-50%, -50%) scale(1.12); }
+          72%  { left: 56%; top: 84%; transform: translate(-50%, -50%) scale(0.95); }
+          88%  { left: 22%; top: 16%; transform: translate(-50%, -50%) scale(1.06); }
+          100% { left: 6%;  top: 18%; transform: translate(-50%, -50%) scale(0.95); }
+        }
+        @keyframes aladdinStepJuggleB {
+          0%   { left: 92%; top: 22%; transform: translate(-50%, -50%) scale(1.05); }
+          20%  { left: 60%; top: 86%; transform: translate(-50%, -50%) scale(0.9); }
+          40%  { left: 24%; top: 20%; transform: translate(-50%, -50%) scale(1.12); }
+          60%  { left: 8%;  top: 82%; transform: translate(-50%, -50%) scale(0.94); }
+          80%  { left: 48%; top: 16%; transform: translate(-50%, -50%) scale(1.08); }
+          100% { left: 92%; top: 22%; transform: translate(-50%, -50%) scale(1.05); }
+        }
+        @keyframes aladdinStepJuggleC {
+          0%   { left: 48%; top: 82%; transform: translate(-50%, -50%) scale(0.92); }
+          16%  { left: 82%; top: 24%; transform: translate(-50%, -50%) scale(1.1); }
+          34%  { left: 88%; top: 82%; transform: translate(-50%, -50%) scale(0.95); }
+          52%  { left: 44%; top: 14%; transform: translate(-50%, -50%) scale(1.12); }
+          70%  { left: 10%; top: 52%; transform: translate(-50%, -50%) scale(0.92); }
+          86%  { left: 30%; top: 86%; transform: translate(-50%, -50%) scale(1.05); }
+          100% { left: 48%; top: 82%; transform: translate(-50%, -50%) scale(0.92); }
+        }
+        .aladdin-step-juggle-orb {
+          position: absolute;
+          width: 7px;
+          height: 7px;
+          border-radius: 50%;
+          pointer-events: none;
+          z-index: 15;
+          opacity: 0.9;
+          will-change: left, top, transform, background, box-shadow;
+        }
+        .aladdin-step-juggle-orb.juggle-a {
+          animation:
+            aladdinStepJuggleA 6.8s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite,
+            aladdinOrbColorCycle 8.5s ease-in-out infinite;
+        }
+        .aladdin-step-juggle-orb.juggle-b {
+          animation:
+            aladdinStepJuggleB 7.9s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite,
+            aladdinOrbColorCycle 8.5s ease-in-out -2.8s infinite;
+        }
+        .aladdin-step-juggle-orb.juggle-c {
+          animation:
+            aladdinStepJuggleC 9.1s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite,
+            aladdinOrbColorCycle 8.5s ease-in-out -5.6s infinite;
+        }
+        @keyframes aladdinAppRoamA {
+          0%   { left: 10%; top: 12%; transform: translate(-50%, -50%) scale(0.9); }
+          25%  { left: 86%; top: 28%; transform: translate(-50%, -50%) scale(1.1); }
+          50%  { left: 72%; top: 86%; transform: translate(-50%, -50%) scale(0.95); }
+          75%  { left: 18%; top: 70%; transform: translate(-50%, -50%) scale(1.08); }
+          100% { left: 10%; top: 12%; transform: translate(-50%, -50%) scale(0.9); }
+        }
+        @keyframes aladdinAppRoamB {
+          0%   { left: 88%; top: 78%; transform: translate(-50%, -50%) scale(1.05); }
+          22%  { left: 22%; top: 88%; transform: translate(-50%, -50%) scale(0.9); }
+          48%  { left: 14%; top: 34%; transform: translate(-50%, -50%) scale(1.12); }
+          74%  { left: 82%; top: 16%; transform: translate(-50%, -50%) scale(0.92); }
+          100% { left: 88%; top: 78%; transform: translate(-50%, -50%) scale(1.05); }
+        }
+        @keyframes aladdinAppRoamC {
+          0%   { left: 50%; top: 8%;  transform: translate(-50%, -50%) scale(0.95); }
+          28%  { left: 12%; top: 54%; transform: translate(-50%, -50%) scale(1.1); }
+          55%  { left: 52%; top: 92%; transform: translate(-50%, -50%) scale(0.88); }
+          80%  { left: 90%; top: 48%; transform: translate(-50%, -50%) scale(1.08); }
+          100% { left: 50%; top: 8%;  transform: translate(-50%, -50%) scale(0.95); }
+        }
+        @keyframes aladdinAppRoamD {
+          0%   { left: 28%; top: 30%; transform: translate(-50%, -50%) scale(1.0); }
+          33%  { left: 78%; top: 62%; transform: translate(-50%, -50%) scale(0.85); }
+          66%  { left: 32%; top: 78%; transform: translate(-50%, -50%) scale(1.1); }
+          100% { left: 28%; top: 30%; transform: translate(-50%, -50%) scale(1.0); }
+        }
+        .aladdin-app-roam-orb {
+          position: absolute;
+          width: 8px;
+          height: 8px;
+          border-radius: 50%;
+          pointer-events: none;
+          z-index: 30;
+          opacity: 0.72;
+          will-change: left, top, transform, background, box-shadow;
+        }
+        .aladdin-app-roam-orb.roam-a {
+          animation:
+            aladdinAppRoamA 13s cubic-bezier(0.42, 0, 0.58, 1) infinite,
+            aladdinOrbColorCycle 9.5s ease-in-out infinite;
+        }
+        .aladdin-app-roam-orb.roam-b {
+          animation:
+            aladdinAppRoamB 15.5s cubic-bezier(0.42, 0, 0.58, 1) infinite,
+            aladdinOrbColorCycle 9.5s ease-in-out -2.4s infinite;
+        }
+        .aladdin-app-roam-orb.roam-c {
+          animation:
+            aladdinAppRoamC 17.2s cubic-bezier(0.42, 0, 0.58, 1) infinite,
+            aladdinOrbColorCycle 9.5s ease-in-out -4.8s infinite;
+        }
+        .aladdin-app-roam-orb.roam-d {
+          width: 6px;
+          height: 6px;
+          opacity: 0.65;
+          animation:
+            aladdinAppRoamD 19s cubic-bezier(0.42, 0, 0.58, 1) infinite,
+            aladdinOrbColorCycle 9.5s ease-in-out -7.1s infinite;
+        }
+        .al-orb-paused { animation-play-state: paused !important; }
+        #aladdin-card.al-signal-cam .aladdin-app-roam-orb { display: none !important; }
+        #aladdin-card.fullscreen .aladdin-app-roam-orb { z-index: 2; }
         #aladdin-card, #aladdin-card * { box-sizing: border-box; }
         #aladdin-card .al-tab-pane,
         #aladdin-card .al-tab-pane > *,
@@ -12132,14 +12351,15 @@
           width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center;
           background: #141a28;
           border: 1px solid #222b3e;
-          color: #cbd5e1; font-size: 10.5px; cursor: pointer; border-radius: 6px; flex-shrink: 0;
+          color: #cbd5e1; font-size: 10.5px; cursor: pointer; border-radius: 3px; flex-shrink: 0;
           transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
         }
         .al-ctrl-btn:hover { background: #1b2336; border-color: rgba(56, 189, 248, 0.4); color: #ffffff; transform: scale(1.04); }
         .al-ctrl-btn:active, .al-ctrl-btn.al-pushed { transform: scale(0.92); background: #0c1017; color: #ffffff; }
         .al-ctrl-btn.al-paused { border-color: rgba(245, 158, 11, 0.65); color: #fbbf24; background: rgba(245, 158, 11, 0.12); }
         .al-ctrl-btn.al-compact-on { border-color: rgba(56, 189, 248, 0.65); color: #7dd3fc; background: rgba(56, 189, 248, 0.12); }
-        #aladdin-card.al-compact .al-tm-card-head { display: none !important; }
+        #aladdin-card.al-compact .al-tm-card-head { padding: 4px 7px !important; }
+        #aladdin-card.al-compact .al-tm-head-title { display: none !important; }
         #aladdin-card.al-compact .al-tm-utility-grid { display: none !important; }
         #aladdin-card.al-compact .al-scroll-body { padding: 6px !important; gap: 5px !important; }
 
@@ -12159,7 +12379,7 @@
           flex: 0 0 auto; min-width: auto; padding: 5px 9px; font-size: 9.5px; font-weight: 700; color: #94a3b8;
           background: #121723;
           border: 1px solid #1e273a;
-          border-radius: 6px; cursor: pointer;
+          border-radius: 3px; cursor: pointer;
           white-space: nowrap; text-align: center;
           transition: color 0.15s, border-color 0.15s, background 0.15s, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
           touch-action: manipulation; display: inline-flex; align-items: center; justify-content: center; gap: 3px;
@@ -12254,7 +12474,7 @@
         .al-comp-field {
           background: #0a0e16;
           border: 1px solid #1e273a;
-          border-radius: 6px; padding: 5px 7px; display: flex; flex-direction: column; gap: 2px;
+          border-radius: 3px; padding: 5px 7px; display: flex; flex-direction: column; gap: 2px;
           transition: border-color 0.16s, box-shadow 0.16s;
         }
         .al-comp-field:focus-within {
@@ -12272,7 +12492,7 @@
         }
         .al-nk-strip::-webkit-scrollbar { height: 2px; }
         .al-nk-chip {
-          height: 22px; padding: 0 8px; border-radius: 6px;
+          height: 22px; padding: 0 8px; border-radius: 3px;
           border: 1px solid #1e273a;
           background: #121723;
           color: #cbd5e1; font-size: 9px; font-weight: 700;
@@ -12288,7 +12508,7 @@
           color: #7dd3fc;
         }
         .al-micro-btn {
-          height: 22px; padding: 0 8px; border-radius: 6px; font-size: 9px; font-weight: 700;
+          height: 22px; padding: 0 8px; border-radius: 3px; font-size: 9px; font-weight: 700;
           cursor: pointer; display: inline-flex; align-items: center; justify-content: center; white-space: nowrap;
           border: 1px solid #222b3e;
           background: #141a28; color: #e2e8f0;
@@ -12321,7 +12541,7 @@
         .al-tab-pane.active { display: flex; }
 
         #al-signal-flash-banner {
-          display: none; padding: 6px 8px; border-radius: 6px; border: 1px solid rgba(16, 185, 129, 0.55);
+          display: none; padding: 6px 8px; border-radius: 3px; border: 1px solid rgba(16, 185, 129, 0.55);
           font-size: 11px; font-weight: 700; color: #ffffff;
           align-items: center; justify-content: center; text-align: center;
           animation: pulseAlert 0.8s infinite alternate;
@@ -12334,32 +12554,32 @@
         .al-surface {
           background: #10141e;
           border: 1px solid #1b2233;
-          border-radius: 8px; padding: 8px 9px;
+          border-radius: 4px; padding: 8px 9px;
         }
 
         .al-mini-signal-bar {
           display: flex; flex-direction: column; gap: 4px;
-          padding: 6px 8px; border-radius: 8px;
+          padding: 6px 8px; border-radius: 4px;
           border: 1px solid #1b2233;
           background: #10141e;
           font-size: 10.5px; font-weight: 600;
         }
         .al-bias-track {
-          width: 100%; height: 3px; background: #0a0e16; border-radius: 999px; overflow: hidden;
+          width: 100%; height: 3px; background: #0a0e16; border-radius: 2px; overflow: hidden;
         }
         .al-bias-fill {
           height: 100%; width: 50%; background: #38bdf8; transition: width 0.25s ease, background 0.25s ease;
         }
         .al-mini-take-btn {
           display: none; align-items: center; justify-content: center; padding: 3px 8px;
-          border-radius: 6px; border: none; color: #fff;
+          border-radius: 3px; border: none; color: #fff;
           font-size: 10px; font-weight: 800; cursor: pointer; white-space: nowrap; flex-shrink: 0;
           touch-action: manipulation; transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
         }
         .al-mini-take-btn:active { transform: scale(0.93); }
         .al-active-trade-box {
           display: none; align-items: center; justify-content: space-between;
-          padding: 5px 8px; border-radius: 6px;
+          padding: 5px 8px; border-radius: 3px;
           border: 1px solid rgba(56, 189, 248, 0.42);
           background: #10141e;
           font-size: 10.5px; font-weight: 700;
@@ -12371,7 +12591,7 @@
           background: #121723;
           border: 1px solid #1e273a;
           color: #cbd5e1; font-size: 10px; font-weight: 700; padding: 5px 2px;
-          border-radius: 6px; cursor: pointer; text-align: center;
+          border-radius: 3px; cursor: pointer; text-align: center;
           transition: all 0.16s cubic-bezier(0.34, 1.56, 0.64, 1); touch-action: manipulation;
         }
         .al-tf-chip:hover { color: #ffffff; border-color: rgba(56, 189, 248, 0.45); }
@@ -12386,7 +12606,7 @@
           display: flex; align-items: center;
           background: #0a0e16;
           border: 1px solid #1e273a;
-          border-radius: 6px; padding: 3px 5px;
+          border-radius: 3px; padding: 3px 5px;
           min-width: 0; width: 100%; overflow: hidden;
         }
         .al-input-group:focus-within { border-color: rgba(56, 189, 248, 0.58); }
@@ -12399,7 +12619,7 @@
         .al-step-btn {
           background: #141a28;
           color: #e2e8f0; border: 1px solid #222b3e;
-          border-radius: 6px; width: 25px; height: 24px; display: flex; align-items: center; justify-content: center;
+          border-radius: 3px; width: 25px; height: 24px; display: flex; align-items: center; justify-content: center;
           cursor: pointer; font-size: 13px; font-weight: 700; margin-left: 3px; touch-action: manipulation;
           transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.12s;
         }
@@ -12411,7 +12631,7 @@
           background: #121723;
           border: 1px solid #1e273a;
           color: #cbd5e1; font-size: 10.5px; font-weight: 700;
-          padding: 5px 2px; border-radius: 6px; cursor: pointer; text-align: center;
+          padding: 5px 2px; border-radius: 3px; cursor: pointer; text-align: center;
           transition: all 0.16s cubic-bezier(0.34, 1.56, 0.64, 1); touch-action: manipulation;
         }
         .al-chip:hover { border-color: rgba(56, 189, 248, 0.45); color: #fff; }
@@ -12445,7 +12665,7 @@
           color: #ffffff;
         }
         .al-trade-btn {
-          padding: 9px 6px; border-radius: 6px; font-weight: 800; font-size: 11.5px; cursor: pointer;
+          padding: 9px 6px; border-radius: 3px; font-weight: 800; font-size: 11.5px; cursor: pointer;
           border: 1px solid transparent; display: flex; align-items: center; justify-content: center; gap: 5px;
           letter-spacing: 0.25px; transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.15s;
           touch-action: manipulation;
@@ -12475,7 +12695,7 @@
           background: rgba(245, 158, 11, 0.1);
           border: 1px solid rgba(245, 158, 11, 0.35);
           padding: 6px 8px;
-          border-radius: 6px;
+          border-radius: 3px;
           font-size: 9px;
           color: #fde68a;
           line-height: 1.35;
@@ -12486,7 +12706,7 @@
           justify-content: space-between;
           gap: 5px;
           padding: 6px 8px;
-          border-radius: 6px;
+          border-radius: 3px;
           border: 1px solid #1e273a;
           background: #121723;
           color: #94a3b8;
@@ -12509,7 +12729,7 @@
         }
         .al-tm-util-btn {
           width: 100%; min-width: 0; height: 30px; padding: 0 8px;
-          border-radius: 6px; font-size: 10.5px; font-weight: 800; letter-spacing: 0.2px;
+          border-radius: 3px; font-size: 10.5px; font-weight: 800; letter-spacing: 0.2px;
           display: inline-flex; align-items: center; justify-content: center; gap: 5px;
           white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
           cursor: pointer; touch-action: manipulation;
@@ -12558,11 +12778,11 @@
           display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0;
         }
         .al-sniper-btn-main {
-          flex: 1 1 0; padding: 10px 6px; border-radius: 6px; font-size: clamp(9.5px, 3.2cqw, 11.5px); font-weight: 900;
+          flex: 1 1 0; padding: 10px 6px; border-radius: 3px; font-size: clamp(9.5px, 3.2cqw, 11.5px); font-weight: 900;
           letter-spacing: 0.25px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
         }
         .al-sniper-btn-dock {
-          flex: 1 1 0; padding: 8px 5px; border-radius: 6px; font-size: clamp(9px, 3cqw, 11px); font-weight: 900;
+          flex: 1 1 0; padding: 8px 5px; border-radius: 3px; font-size: clamp(9px, 3cqw, 11px); font-weight: 900;
           letter-spacing: 0.2px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
         }
         .al-sniper-btn-main:disabled, .al-sniper-btn-dock:disabled {
@@ -12576,20 +12796,20 @@
         .al-radar-hero {
           background: #10141e;
           border: 1px solid #1b2233;
-          border-radius: 8px; padding: 7px 8px; text-align: center; display: flex; flex-direction: column; gap: 4px;
+          border-radius: 4px; padding: 7px 8px; text-align: center; display: flex; flex-direction: column; gap: 4px;
         }
         .al-radar-sig-text { font-size: clamp(11.5px, 3.8cqw, 14px); font-weight: 800; letter-spacing: 0.2px; }
         .al-radar-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 5px; font-size: 10px; overflow-x: hidden; }
         .al-conf-tag {
           background: #141a28;
           border: 1px solid #1e273a;
-          padding: 2px 6px; border-radius: 4px; font-size: 9.5px; color: #cbd5e1;
+          padding: 2px 6px; border-radius: 2px; font-size: 9.5px; color: #cbd5e1;
         }
         .al-mode-btn {
           flex: 1 1 auto; height: 25px; padding: 0 8px; font-size: 9.5px; font-weight: 700;
           background: #121723;
           border: 1px solid #1e273a;
-          color: #94a3b8; border-radius: 6px; cursor: pointer;
+          color: #94a3b8; border-radius: 3px; cursor: pointer;
           display: inline-flex; align-items: center; justify-content: center;
           touch-action: manipulation; white-space: nowrap; min-width: 0; transition: all 0.16s cubic-bezier(0.34, 1.56, 0.64, 1);
         }
@@ -12603,18 +12823,18 @@
         .al-step-pill {
           background: #121723;
           border: 1px solid #1e273a;
-          border-radius: 6px; padding: 4px 2px; text-align: center; font-size: 9px; color: #94a3b8;
+          border-radius: 3px; padding: 4px 2px; text-align: center; font-size: 9px; color: #94a3b8;
           display: flex; flex-direction: column; gap: 1px;
         }
         .al-step-pill.active { border-color: #fbbf24; background: rgba(245, 158, 11, 0.14); color: #fde68a; }
         .al-step-pill strong { font-size: 9.5px; color: #f8fafc; }
         .al-log-row {
           background: #10141e;
-          padding: 6px 8px; border-radius: 6px;
+          padding: 6px 8px; border-radius: 3px;
           border: 1px solid #1b2233;
           display: flex; flex-wrap: wrap; gap: 4px; justify-content: space-between; align-items: center; font-size: 10px;
         }
-        .al-notify { display: none; padding: 5px 8px; border-radius: 6px; font-size: 10px; font-weight: 600; text-align: center; }
+        .al-notify { display: none; padding: 5px 8px; border-radius: 3px; font-size: 10px; font-weight: 600; text-align: center; }
         .al-notify.success { display: block; background: rgba(16,185,129,0.14); color: #34d399; border: 1px solid rgba(16,185,129,0.4); }
         .al-notify.error { display: block; background: rgba(244,63,94,0.14); color: #fda4af; border: 1px solid rgba(244,63,94,0.4); }
 
@@ -12622,13 +12842,13 @@
           position: relative; display: flex; align-items: center; justify-content: space-between; gap: 6px;
           background: #0f141f;
           border: 1px solid #1b2233;
-          border-radius: 8px 8px 0 0; padding: 7px 9px; overflow: hidden;
+          border-radius: 4px 4px 0 0; padding: 7px 9px; overflow: hidden;
         }
         .al-tm-card-head::before { display: none; }
         .al-tm-brand-badge { display: none; }
         .al-tag-sq {
           display: inline-flex; align-items: center; gap: 3px;
-          padding: 2px 6px; border-radius: 4px;
+          padding: 2px 6px; border-radius: 2px;
           border: 1px solid #222b3e;
           background: #141a28;
           font-size: 8.5px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums;
@@ -12640,7 +12860,7 @@
           touch-action: pan-x; scrollbar-width: thin; scrollbar-color: rgba(56, 189, 248, 0.35) transparent;
           background: #0a0e16;
           border: 1px solid #1b2233; border-top: none;
-          border-radius: 0 0 8px 8px; margin-bottom: 2px; padding: 5px;
+          border-radius: 0 0 4px 4px; margin-bottom: 2px; padding: 5px;
         }
         .al-tm-subtabs::-webkit-scrollbar { height: 2px; }
         .al-tm-subtabs::-webkit-scrollbar-track { background: transparent; }
@@ -12649,7 +12869,7 @@
           flex: 0 0 auto; padding: 5px 9px;
           background: #121723;
           border: 1px solid #1e273a;
-          border-radius: 6px; color: #94a3b8; font-size: 9.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
+          border-radius: 3px; color: #94a3b8; font-size: 9.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
           touch-action: manipulation; transition: color 0.14s, border-color 0.14s, background 0.14s, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
           display: inline-flex; align-items: center; justify-content: center; gap: 4px;
         }
@@ -12662,12 +12882,12 @@
           display: inline-flex; align-items: center; gap: 3px; padding: 3px;
           background: #0a0e16;
           border: 1px solid #1b2233;
-          border-radius: 6px; flex: 1 1 130px; min-width: 0;
+          border-radius: 3px; flex: 1 1 130px; min-width: 0;
         }
         .al-tm-seg-btn {
           flex: 1 1 auto; height: 23px; padding: 0 7px; font-size: 9.5px; font-weight: 700;
           background: transparent;
-          border: 1px solid transparent; color: #94a3b8; border-radius: 4px;
+          border: 1px solid transparent; color: #94a3b8; border-radius: 2px;
           cursor: pointer; white-space: nowrap; min-width: 0; transition: all 0.16s cubic-bezier(0.34, 1.56, 0.64, 1);
           display: inline-flex; align-items: center; justify-content: center; touch-action: manipulation;
         }
@@ -12682,7 +12902,7 @@
           position: relative; overflow: hidden;
           background: #10141e;
           border: 1px solid #1b2233;
-          border-radius: 8px; padding: 9px 10px;
+          border-radius: 4px; padding: 9px 10px;
         }
         .al-tm-prism-line { display: none; }
         .al-tm-quick-row {
@@ -12699,18 +12919,18 @@
         .al-tm-box {
           background: #10141e;
           border: 1px solid #1b2233;
-          border-radius: 8px; font-variant-numeric: tabular-nums;
+          border-radius: 4px; font-variant-numeric: tabular-nums;
         }
         .al-tm-hero-card {
           position: relative; overflow: hidden;
           background: #10141e;
           border: 1px solid #1b2233;
-          border-radius: 8px; padding: 9px 10px; font-variant-numeric: tabular-nums;
+          border-radius: 4px; padding: 9px 10px; font-variant-numeric: tabular-nums;
         }
         .al-tm-tile {
           background: #121723;
           border: 1px solid #1e273a;
-          border-radius: 6px; padding: 6px 8px; min-width: 0;
+          border-radius: 3px; padding: 6px 8px; min-width: 0;
           transition: border-color 0.14s; font-variant-numeric: tabular-nums;
         }
         .al-tm-tile:focus-within {
@@ -12718,7 +12938,7 @@
         }
         .al-tm-tile-input {
           width: 100%; background: #0a0e16; border: 1px solid #1e273a;
-          border-radius: 4px; color: #f8fafc;
+          border-radius: 2px; color: #f8fafc;
           font-weight: 800; font-size: 12px; font-variant-numeric: tabular-nums;
           outline: none; padding: 2px 5px; margin-top: 3px;
         }
@@ -12727,7 +12947,7 @@
           margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
         }
         .al-tm-preset {
-          padding: 5px 4px; border-radius: 6px; font-size: 10px; font-weight: 800;
+          padding: 5px 4px; border-radius: 3px; font-size: 10px; font-weight: 800;
           font-variant-numeric: tabular-nums; cursor: pointer;
           border: 1px solid #1e273a;
           background: #121723; color: #cbd5e1;
@@ -12740,7 +12960,7 @@
           background: rgba(16, 185, 129, 0.14); color: #6ee7b7;
         }
         .al-tm-cta-amber {
-          padding: 8px 10px; border-radius: 6px;
+          padding: 8px 10px; border-radius: 3px;
           background: #f59e0b;
           border: 1px solid rgba(251, 191, 36, 0.65); color: #090d16;
           font-weight: 900; font-size: 10.5px; letter-spacing: 0.35px; cursor: pointer;
@@ -12759,10 +12979,10 @@
           color: #64748b; display: block;
         }
         .al-tm-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
-        .al-tm-steps-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(22px, 1fr)); gap: 4px; }
+        .al-tm-steps-grid { position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(22px, 1fr)); gap: 4px; }
         .al-tm-step {
           position: relative; overflow: visible;
-          height: 26px; border-radius: 6px;
+          height: 26px; border-radius: 3px;
           border: 1px solid #1e273a;
           background: #141a28; color: #94a3b8;
           display: flex; align-items: center; justify-content: center;
@@ -12796,13 +13016,13 @@
         .al-tm-goal-bar {
           background: #10141e;
           border: 1px solid #1b2233;
-          border-radius: 6px; padding: 6px 8px;
+          border-radius: 4px; padding: 6px 8px;
         }
         .al-tm-v2-toggle {
           display: flex; align-items: center; gap: 6px; background: transparent; border: none; padding: 0; cursor: pointer;
         }
         .al-tm-v2-pill {
-          width: 30px; height: 16px; border-radius: 999px; background: #1e273a; padding: 2px;
+          width: 30px; height: 16px; border-radius: 3px; background: #1e273a; padding: 2px;
           display: inline-flex; align-items: center; justify-content: flex-start; transition: background 0.16s;
         }
         .al-tm-v2-pill span { width: 12px; height: 12px; border-radius: 50%; background: #ffffff; display: block; }
@@ -12830,7 +13050,7 @@
         }
         .al-tm-kpi6-row > div {
           min-width: 0; overflow: hidden;
-          padding: 6px 8px; border-radius: 6px;
+          padding: 6px 8px; border-radius: 3px;
           background: #10141e;
           border: 1px solid #1b2233;
         }
@@ -12838,7 +13058,7 @@
         .al-tm-select-clean {
           max-width: 100%; min-width: 0;
           background: #0a0e16;
-          border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 6px;
+          border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 3px;
           color: #f8fafc; font-size: 11px; font-weight: 800; padding: 2px 5px; margin-top: 2px; outline: none;
         }
         .al-tm-select-clean option { background: #0f172a; color: #f8fafc; }
@@ -12846,10 +13066,10 @@
           display: flex; align-items: center; justify-content: space-between; gap: 8px;
           background: #10141e;
           border: 1px solid #1b2233;
-          border-radius: 6px; padding: 5px 8px;
+          border-radius: 3px; padding: 5px 8px;
         }
         .al-tm-cnt-btn {
-          height: 24px; min-width: 34px; border-radius: 6px; font-size: 10.5px; font-weight: 800;
+          height: 24px; min-width: 34px; border-radius: 3px; font-size: 10.5px; font-weight: 800;
           cursor: pointer; display: inline-flex; align-items: center; justify-content: center; touch-action: manipulation;
           border: 1px solid #222b3e;
           background: #141a28; color: #cbd5e1;
@@ -12874,7 +13094,7 @@
           font-size: 9.5px; padding: 5px 8px;
           background: #10141e;
           border: 1px solid #1b2233;
-          border-radius: 6px;
+          border-radius: 3px;
         }
         .al-tm-switch-orb {
           position: relative; width: 38px; height: 38px; border-radius: 50%; flex-shrink: 0;
@@ -12906,7 +13126,7 @@
           position: relative; z-index: 1;
         }
         .al-tm-btn-sec {
-          padding: 7px 9px; border-radius: 6px;
+          padding: 7px 9px; border-radius: 3px;
           background: #141a28;
           border: 1px solid #222b3e; color: #e2e8f0;
           font-size: 10px; font-weight: 800; cursor: pointer; text-align: center;
@@ -12920,7 +13140,7 @@
         }
         .al-tm-table-wrap {
           overflow: auto; max-height: 195px;
-          border: 1px solid #1b2233; border-radius: 6px;
+          border: 1px solid #1b2233; border-radius: 3px;
           background: #0c1017;
           overscroll-behavior: contain; touch-action: pan-x pan-y; -webkit-overflow-scrolling: touch;
         }
@@ -12939,7 +13159,7 @@
           background: rgba(56, 189, 248, 0.1);
         }
         .al-tm-cal-cell {
-          height: 38px; padding: 3px 4px; border-radius: 6px;
+          height: 38px; padding: 3px 4px; border-radius: 3px;
           border: 1px solid #1b2233;
           background: #10141e;
           color: #64748b; display: flex; flex-direction: column; justify-content: space-between;
@@ -13057,12 +13277,12 @@
         }
         .al-fw-card {
           position: relative; z-index: 2; width: 100%; max-width: 420px; max-height: 92vh; overflow-y: auto;
-          border-radius: 10px; padding: 16px;
+          border-radius: 4px; padding: 16px;
           text-align: center; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.78); color: #f8fafc;
         }
         .al-share-dialog {
           position: relative; z-index: 2; width: 100%; max-width: 640px; max-height: 92vh; overflow-y: auto;
-          background: #0c1017; border: 1px solid rgba(245, 158, 11, 0.38); border-radius: 10px;
+          background: #0c1017; border: 1px solid rgba(245, 158, 11, 0.38); border-radius: 4px;
           padding: 12px; display: flex; flex-direction: column; gap: 9px;
           box-shadow: 0 20px 50px rgba(0, 0, 0, 0.85); color: #f8fafc;
         }
@@ -13101,7 +13321,7 @@
         .al-media-frame {
           position: fixed; display: flex; flex-direction: column;
           background: rgba(11, 16, 28, 0.96); border: 1px solid rgba(56, 189, 248, 0.45);
-          border-radius: 6px; overflow: hidden;
+          border-radius: 4px; overflow: hidden;
           box-shadow: 0 16px 40px rgba(0, 0, 0, 0.78);
           pointer-events: none; min-width: 140px; min-height: 110px;
         }
@@ -13113,7 +13333,7 @@
         }
         .al-media-ctrl {
           background: #141a28; border: 1px solid #222b3e;
-          color: #e2e8f0; border-radius: 5px; font-size: 8.5px; font-weight: 700; padding: 1px 6px; cursor: pointer;
+          color: #e2e8f0; border-radius: 2px; font-size: 8.5px; font-weight: 700; padding: 1px 6px; cursor: pointer;
           transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.14s, background 0.14s;
         }
         .al-media-ctrl:hover { background: rgba(56, 189, 248, 0.16); border-color: rgba(56, 189, 248, 0.45); }
@@ -13128,7 +13348,7 @@
           position: absolute; right: 1px; bottom: 1px; width: 18px; height: 18px; cursor: nwse-resize;
           display: flex; align-items: center; justify-content: center;
           color: #38bdf8; font-size: 11px; font-weight: 900; background: rgba(7, 11, 20, 0.72);
-          border-radius: 3px 0 0 0; touch-action: none; z-index: 4;
+          border-radius: 2px 0 0 0; touch-action: none; z-index: 4;
         }
         #aladdin-draw-layer {
           position: fixed; inset: 0; width: 100%; height: 100%; height: 100dvh;
@@ -13141,7 +13361,7 @@
         #al-pen-text-editor {
           position: fixed; z-index: 2147483647; display: none; flex-direction: column; gap: 5px;
           min-width: 195px; max-width: min(300px, calc(100vw - 24px)); padding: 7px;
-          border-radius: 8px; background: #0c1017;
+          border-radius: 4px; background: #0c1017;
           border: 1px solid rgba(56, 189, 248, 0.45);
           box-shadow: 0 14px 36px rgba(0, 0, 0, 0.82);
           font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -13149,7 +13369,7 @@
         #al-pen-text-editor.open { display: flex; }
         #al-pen-text-input {
           width: 100%; min-height: 46px; max-height: 120px; resize: vertical;
-          background: #0a0e16; border: 1px solid #1e273a; border-radius: 6px;
+          background: #0a0e16; border: 1px solid #1e273a; border-radius: 3px;
           color: #f8fafc; font-size: 12px; font-weight: 600; padding: 5px 7px; outline: none;
           box-sizing: border-box; font-family: inherit;
         }
@@ -13159,7 +13379,7 @@
           transform: translateX(-50%); z-index: 2147483645;
           display: none; flex-direction: column; gap: 5px;
           width: min(760px, calc(100vw - 14px)); max-width: calc(100vw - 14px);
-          box-sizing: border-box; padding: 6px 8px; border-radius: 10px;
+          box-sizing: border-box; padding: 6px 8px; border-radius: 4px;
           background: rgba(12, 16, 23, 0.97);
           backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
           border: 1px solid #1e273a;
@@ -13181,14 +13401,14 @@
         .al-pen-drag {
           cursor: grab; color: #94a3b8; font-size: 11px; font-weight: 900; padding: 2px 5px;
           touch-action: none; flex-shrink: 0; letter-spacing: -1px; display: inline-flex; align-items: center;
-          background: #141a28; border-radius: 5px;
+          background: #141a28; border-radius: 2px;
         }
         .al-pen-drag:active { cursor: grabbing; color: #ffffff; }
         .al-pen-sep {
           width: 1px; height: 18px; background: #1e273a; flex-shrink: 0; margin: 0 2px;
         }
         .al-pen-tool-btn {
-          height: 26px; min-width: 26px; padding: 0 7px; border-radius: 6px; flex-shrink: 0;
+          height: 26px; min-width: 26px; padding: 0 7px; border-radius: 3px; flex-shrink: 0;
           border: 1px solid #222b3e;
           background: #141a28;
           color: #cbd5e1; font-size: 10px; font-weight: 700; cursor: pointer;
@@ -13226,7 +13446,7 @@
           position: fixed; top: max(10px, env(safe-area-inset-top)); left: 50%;
           transform: translate(-50%, -18px); opacity: 0; pointer-events: none;
           z-index: 2147483647; display: flex; align-items: center; gap: 7px;
-          max-width: calc(100vw - 24px); padding: 7px 13px; border-radius: 8px;
+          max-width: calc(100vw - 24px); padding: 7px 13px; border-radius: 4px;
           background: #0c1017;
           border: 1px solid rgba(52, 211, 153, 0.52);
           box-shadow: 0 10px 28px rgba(0, 0, 0, 0.78);
@@ -13273,11 +13493,11 @@
           position: relative; display: inline-block; line-height: 0;
           max-width: 100%; max-height: 100%;
           box-shadow: 0 16px 44px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(148, 163, 184, 0.28);
-          border-radius: 5px; overflow: visible;
+          border-radius: 3px; overflow: visible;
         }
         #al-ss-canvas {
           display: block; max-width: calc(100vw - 24px); max-height: calc(100dvh - 175px);
-          width: auto; height: auto; border-radius: 5px; touch-action: none;
+          width: auto; height: auto; border-radius: 3px; touch-action: none;
         }
         #al-ss-crop-box, #al-vs-crop-box {
           position: absolute; display: none; border: 2px solid #38bdf8;
@@ -13323,7 +13543,7 @@
           border-top: 1px solid #1b2233; flex-shrink: 0;
         }
         .al-ss-action-btn {
-          height: 36px; border-radius: 7px; font-size: 11px; font-weight: 800; cursor: pointer;
+          height: 36px; border-radius: 3px; font-size: 11px; font-weight: 800; cursor: pointer;
           border: 1px solid #222b3e;
           background: #141a28;
           color: #f8fafc; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
@@ -13391,7 +13611,7 @@
         }
         #al-rec-launcher {
           position: fixed; z-index: 2147483644; display: none; flex-direction: column; gap: 7px;
-          width: min(306px, calc(100vw - 20px)); padding: 11px; border-radius: 10px;
+          width: min(306px, calc(100vw - 20px)); padding: 11px; border-radius: 4px;
           background: #0c1017;
           border: 1px solid rgba(244, 63, 94, 0.48);
           box-shadow: 0 18px 44px rgba(0, 0, 0, 0.85);
@@ -13407,7 +13627,7 @@
           position: fixed; left: 50%; top: max(12px, calc(env(safe-area-inset-top) + 10px)); transform: translateX(-50%);
           z-index: 2147483644; display: none; flex-direction: column; gap: 5px;
           width: auto; min-width: 204px; max-width: min(310px, calc(100vw - 24px));
-          padding: 7px 9px 6px; border-radius: 12px;
+          padding: 7px 9px 6px; border-radius: 4px;
           background: rgba(12, 16, 23, 0.97);
           backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
           border: 1px solid #1e273a;
@@ -13425,7 +13645,7 @@
           color: #7dd3fc; white-space: nowrap;
         }
         .al-tb-close {
-          width: 17px; height: 17px; border-radius: 5px; border: 1px solid #222b3e;
+          width: 17px; height: 17px; border-radius: 2px; border: 1px solid #222b3e;
           background: #141a28; color: #94a3b8; font-size: 8.5px; font-weight: 800;
           display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
           transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.12s, border-color 0.12s, background 0.12s;
@@ -13441,7 +13661,7 @@
         .al-tb-btn {
           position: relative; flex: 0 0 auto; min-width: 58px; scroll-snap-align: center;
           display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-          padding: 5px 6px 4px; border-radius: 8px; cursor: pointer;
+          padding: 5px 6px 4px; border-radius: 3px; cursor: pointer;
           border: 1px solid #1e273a;
           background: #121723;
           color: #e2e8f0;
@@ -13450,7 +13670,7 @@
         .al-tb-btn:hover { background: #161d2c; border-color: #2a3650; }
         .al-tb-btn:active { transform: scale(0.93); }
         .al-tb-btn .al-tb-ico {
-          width: 20px; height: 20px; border-radius: 6px;
+          width: 20px; height: 20px; border-radius: 3px;
           display: inline-flex; align-items: center; justify-content: center;
           transition: background 0.14s, color 0.14s;
         }
@@ -13491,7 +13711,7 @@
         #al-po-broker-shield {
           position: fixed; z-index: 2147483640; display: none;
           align-items: center; justify-content: center; text-align: center;
-          border-radius: 10px; padding: 6px; box-sizing: border-box;
+          border-radius: 4px; padding: 6px; box-sizing: border-box;
           background: rgba(16, 10, 16, 0.9);
           backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
           border: 1.5px solid rgba(244, 63, 94, 0.72);
@@ -13507,7 +13727,7 @@
           position: fixed; left: 50%; top: max(12px, calc(env(safe-area-inset-top) + 10px)); transform: translateX(-50%);
           z-index: 2147483647; display: none; flex-direction: column; gap: 7px;
           width: min(290px, calc(100vw - 20px)); max-height: min(82vh, 520px); overflow-y: auto;
-          padding: 10px 11px; border-radius: 10px;
+          padding: 10px 11px; border-radius: 4px;
           background: #0c1017;
           border: 1px solid rgba(52, 211, 153, 0.36);
           box-shadow: 0 18px 46px rgba(0, 0, 0, 0.85);
@@ -13517,7 +13737,7 @@
         #al-shield-panel.open { display: flex; }
         .al-sh-row {
           display: flex; align-items: center; justify-content: space-between; gap: 8px;
-          padding: 6px 8px; border-radius: 7px; cursor: pointer;
+          padding: 6px 8px; border-radius: 3px; cursor: pointer;
           background: #10141e; border: 1px solid #1b2233;
         }
         .al-sh-row div { display: flex; flex-direction: column; gap: 1px; }
@@ -13525,7 +13745,7 @@
         .al-sh-row span { font-size: 8px; font-weight: 600; color: #94a3b8; line-height: 1.25; }
         .al-sh-toggle { width: 16px; height: 16px; accent-color: #10b981; cursor: pointer; flex: 0 0 auto; }
         .al-tb-pill {
-          position: absolute; top: 2px; right: 2px; padding: 0.5px 4px; border-radius: 999px;
+          position: absolute; top: 2px; right: 2px; padding: 0.5px 4px; border-radius: 2px;
           font-size: 6.5px; font-weight: 900; letter-spacing: 0.25px; line-height: 1.2;
           background: rgba(16, 185, 129, 0.22); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.5);
         }
@@ -13542,7 +13762,7 @@
         .al-tb-foot .al-tb-ver { color: #38bdf8; font-weight: 800; font-variant-numeric: tabular-nums; }
         #al-pen-obj-bar {
           position: fixed; z-index: 2147483644; display: none; align-items: center; gap: 4px;
-          padding: 4px 6px; border-radius: 8px;
+          padding: 4px 6px; border-radius: 4px;
           background: #0c1017;
           border: 1px solid rgba(56, 189, 248, 0.45);
           box-shadow: 0 10px 26px rgba(0, 0, 0, 0.8);
@@ -13551,7 +13771,7 @@
         }
         #al-pen-obj-bar.open { display: inline-flex; }
         .al-obj-btn {
-          height: 22px; padding: 0 7px; border-radius: 5px; cursor: pointer;
+          height: 22px; padding: 0 7px; border-radius: 3px; cursor: pointer;
           border: 1px solid #222b3e; background: #141a28;
           color: #e2e8f0; font-size: 9.5px; font-weight: 800;
           display: inline-flex; align-items: center; gap: 3px; white-space: nowrap;
@@ -13564,7 +13784,7 @@
         #al-wm-editor {
           position: fixed; left: 50%; top: max(12px, calc(env(safe-area-inset-top) + 10px)); transform: translateX(-50%);
           z-index: 2147483647; display: none; flex-direction: column; gap: 7px;
-          width: min(278px, calc(100vw - 20px)); padding: 9px 10px; border-radius: 10px;
+          width: min(278px, calc(100vw - 20px)); padding: 9px 10px; border-radius: 4px;
           background: #0c1017;
           border: 1px solid #1e273a;
           box-shadow: 0 18px 44px rgba(0, 0, 0, 0.85);
@@ -13576,7 +13796,7 @@
           top: auto; bottom: max(12px, calc(env(safe-area-inset-bottom) + 10px));
         }
         #al-wm-editor input[type="text"] {
-          width: 100%; box-sizing: border-box; padding: 6px 8px; border-radius: 6px;
+          width: 100%; box-sizing: border-box; padding: 6px 8px; border-radius: 3px;
           background: #0a0e16; border: 1px solid #1e273a;
           color: #ffffff; font-size: 11px; font-weight: 700; outline: none;
         }
@@ -13594,7 +13814,7 @@
           display: grid; grid-template-columns: 1fr 1fr; gap: 5px;
         }
         .al-rec-opt-btn {
-          padding: 7px 6px; border-radius: 7px; cursor: pointer; text-align: left;
+          padding: 7px 6px; border-radius: 3px; cursor: pointer; text-align: left;
           border: 1px solid #1e273a;
           background: #10141e; color: #cbd5e1;
           display: flex; flex-direction: column; gap: 2px;
@@ -13611,7 +13831,7 @@
           display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
         }
         .al-rec-q-btn {
-          padding: 5px 3px; border-radius: 6px; cursor: pointer; text-align: center;
+          padding: 5px 3px; border-radius: 3px; cursor: pointer; text-align: center;
           border: 1px solid #1e273a;
           background: #10141e; color: #cbd5e1;
           font-size: 10px; font-weight: 800; line-height: 1.15;
@@ -13626,7 +13846,7 @@
         }
         .al-rec-q-btn.active span { color: #fcd34d; }
         .al-rec-audio-btn {
-          width: 100%; height: 30px; border-radius: 6px; cursor: pointer;
+          width: 100%; height: 30px; border-radius: 3px; cursor: pointer;
           border: 1px solid #1e273a;
           background: #121723; color: #f8fafc;
           font-size: 10.5px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; padding: 0 9px;
@@ -13634,7 +13854,7 @@
         }
         .al-rec-audio-btn:active { transform: scale(0.97); }
         .al-rec-start-btn {
-          width: 100%; height: 36px; border-radius: 7px; cursor: pointer;
+          width: 100%; height: 36px; border-radius: 3px; cursor: pointer;
           border: 1px solid #f43f5e;
           background: #e11d48;
           color: #ffffff; font-size: 11.5px; font-weight: 800;
@@ -13646,7 +13866,7 @@
         #al-rec-pill {
           position: fixed; top: max(12px, env(safe-area-inset-top)); right: 12px;
           z-index: 2147483644; display: none; align-items: center; gap: 3px;
-          padding: 4px 6px; border-radius: 999px; max-width: calc(100vw - 12px);
+          padding: 4px 6px; border-radius: 4px; max-width: calc(100vw - 12px);
           background: rgba(12, 16, 23, 0.96);
           backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
           border: 1px solid rgba(244, 63, 94, 0.6);
@@ -13677,7 +13897,7 @@
         }
         .al-rec-dot.paused { background: #fbbf24; box-shadow: 0 0 8px #fbbf24; }
         .al-rec-pill-btn {
-          height: 24px; padding: 0 6px; border-radius: 999px; border: 1px solid #222b3e;
+          height: 24px; padding: 0 6px; border-radius: 3px; border: 1px solid #222b3e;
           background: #141a28; color: #f8fafc; font-size: 10px; font-weight: 800;
           cursor: pointer; display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; flex-shrink: 0;
           transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -13699,7 +13919,7 @@
         #al-vs-min-bubble {
           position: fixed; bottom: max(72px, calc(env(safe-area-inset-bottom) + 64px)); right: 12px;
           z-index: 2147483644; display: none; align-items: center; gap: 6px;
-          padding: 6px 11px; border-radius: 999px; cursor: pointer;
+          padding: 6px 11px; border-radius: 4px; cursor: pointer;
           background: #0c1017;
           border: 1px solid rgba(56, 189, 248, 0.65);
           box-shadow: 0 8px 24px rgba(0, 0, 0, 0.78);
@@ -13713,7 +13933,7 @@
         #al-vs-min-bubble.exporting { border-color: rgba(52, 211, 153, 0.85); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.8), 0 0 12px rgba(16, 185, 129, 0.35); }
         #al-vs-canvas {
           display: block; max-width: 100%; max-height: 100%;
-          border-radius: 6px; touch-action: none; background: #04070f;
+          border-radius: 3px; touch-action: none; background: #04070f;
         }
         .al-vs-transport {
           display: flex; align-items: center; justify-content: flex-start; gap: 6px; flex-wrap: nowrap;
@@ -13759,20 +13979,16 @@
       <!-- 1. MORPHING LAUNCHER -->
       <div id="aladdin-bubble" title="Open AladdinGenie">
         <span id="al-bubble-signal-pill">▲ BUY</span>
-        <span class="genie-icon" aria-hidden="true">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-            <path d="M12 2.4c.9 1.3 1.4 2.3 1.4 3.2a1.4 1.4 0 1 1-2.8 0c0-.9.5-1.9 1.4-3.2Z" fill="#38bdf8"/>
-            <path d="M11.1 7.6h1.8l.6 1.5h-3l.6-1.5Z" fill="#f59e0b"/>
-            <path d="M4.2 13.8c2.2-.8 4.4-1.3 7.8-1.3 3.1 0 5.4.6 7.8 2l-2.6 3.7H7.8l-3.6-4.4Z" fill="#fbbf24" stroke="#f59e0b" stroke-width="1.1" stroke-linejoin="round"/>
-            <path d="M19.8 14.5c1.1-.4 1.9-.9 2.3-1.6" stroke="#fbbf24" stroke-width="1.4" stroke-linecap="round"/>
-            <path d="M7.6 18.2h8.8l-.9 1.9H8.5l-.9-1.9Z" fill="#f59e0b"/>
-          </svg>
-        </span>
+        <span class="genie-icon" aria-hidden="true">🧞‍♂️</span>
         <span class="mini-badge" id="al-mini-bal">—</span>
       </div>
 
       <!-- 2. OBSIDIAN FINTECH GLASS PANEL -->
       <div id="aladdin-card">
+        <span class="aladdin-app-roam-orb roam-a${tmState.isPaused ? ' al-orb-paused' : ''}" aria-hidden="true"></span>
+        <span class="aladdin-app-roam-orb roam-b${tmState.isPaused ? ' al-orb-paused' : ''}" aria-hidden="true"></span>
+        <span class="aladdin-app-roam-orb roam-c${tmState.isPaused ? ' al-orb-paused' : ''}" aria-hidden="true"></span>
+        <span class="aladdin-app-roam-orb roam-d${tmState.isPaused ? ' al-orb-paused' : ''}" aria-hidden="true"></span>
         <div class="al-header" id="al-drag-handle">
           <div class="al-title">
             <div class="al-pulse offline" id="al-sync-dot" title="Green = Live Synced | Red = Offline"></div>
@@ -13781,8 +13997,6 @@
           <div style="display: flex; gap: 3px; align-items: center; flex-shrink: 1; min-width: 0;">
             <span class="al-tag-sq" id="al-test-badge" style="display:none;background:rgba(245,158,11,0.18);color:#fbbf24;border-color:rgba(245,158,11,0.55);font-weight:900;">TEST</span>
             <span class="al-bal-inline" id="al-sync-pill" style="min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis;">—</span>
-            <button class="al-ctrl-btn" id="al-pause-btn" title="Pause / Resume Bot">⏸</button>
-            <button class="al-ctrl-btn" id="al-compact-btn" title="Compact Mode">―</button>
             <button class="al-ctrl-btn" id="al-rec-btn" title="Studio Capture">
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12 3.2 14.3 9.7 20.8 12 14.3 14.3 12 20.8 9.7 14.3 3.2 12 9.7 9.7Z"/>
@@ -13921,7 +14135,7 @@
                 <span class="al-vf-dot syncing" id="al-vf-dot"></span>
                 <span id="al-vf-text">LIVE</span>
               </div>
-              <div id="al-radar-wick-bar" style="position: absolute; bottom: 5px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 8.5px; font-weight: 600; color: #cbd5e1; background: rgba(12, 16, 23, 0.82); padding: 2px 8px; border-radius: 6px; border: 1px solid #1e273a;">
+              <div id="al-radar-wick-bar" style="position: absolute; bottom: 5px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 8.5px; font-weight: 600; color: #cbd5e1; background: rgba(12, 16, 23, 0.82); padding: 2px 8px; border-radius: 3px; border: 1px solid #1e273a;">
                 Upper 0% · Body 0% · Lower 0%
               </div>
             </div>
@@ -14150,34 +14364,6 @@
         savePersistedState();
         renderStandaloneToolsTab();
         if (savedLayout.activeTab === 'manager') renderTradeManager();
-      });
-    }
-
-    if (pauseBtnEl) {
-      pauseBtnEl.addEventListener('click', (e) => {
-        e.stopPropagation();
-        tmState.isPaused = !tmState.isPaused;
-        playSoundEffect('click', toolsState.soundVolume, toolsState.toneStyle);
-        savePersistedState();
-        syncHeaderV2State();
-        renderTradeManager();
-        showNotification(tmState.isPaused ? 'Bot Paused' : 'Bot Resumed', tmState.isPaused ? 'error' : 'success');
-      });
-    }
-
-    if (compactBtnEl) {
-      compactBtnEl.addEventListener('click', (e) => {
-        e.stopPropagation();
-        tmState.compactMode = !tmState.compactMode;
-        if (tmState.compactMode && savedLayout.activeTab !== 'manager') {
-          switchTopTab('manager');
-          tmState.activeSubTab = 'trade';
-        }
-        playSoundEffect('click', toolsState.soundVolume, toolsState.toneStyle);
-        savePersistedState();
-        syncHeaderV2State();
-        renderTradeManager();
-        showNotification(tmState.compactMode ? 'Compact Mode ON' : 'Full HUD Restored', 'success');
       });
     }
 
@@ -14495,6 +14681,28 @@
         const actBtn = e.target.closest('[data-tm-act]');
         if (actBtn) {
           const act = actBtn.getAttribute('data-tm-act');
+          if (act === 'togglePause') {
+            tmState.isPaused = !tmState.isPaused;
+            playSoundEffect('click', toolsState.soundVolume, toolsState.toneStyle);
+            savePersistedState();
+            syncHeaderV2State();
+            renderTradeManager();
+            showNotification(tmState.isPaused ? 'Bot Paused' : 'Bot Resumed', tmState.isPaused ? 'error' : 'success');
+            return;
+          }
+          if (act === 'toggleCompact') {
+            tmState.compactMode = !tmState.compactMode;
+            if (tmState.compactMode && savedLayout.activeTab !== 'manager') {
+              switchTopTab('manager');
+              tmState.activeSubTab = 'trade';
+            }
+            playSoundEffect('click', toolsState.soundVolume, toolsState.toneStyle);
+            savePersistedState();
+            syncHeaderV2State();
+            renderTradeManager();
+            showNotification(tmState.compactMode ? 'Compact Mode ON' : 'Full HUD Restored', 'success');
+            return;
+          }
           if (act === 'toggleSync') {
             tmState.autoSyncPO = !tmState.autoSyncPO;
             if (tmState.autoSyncPO && poBalance && poBalance > 0 && tmState.sessionTrades.length === 0) {
@@ -15986,10 +16194,20 @@
     bubble.addEventListener('click', (e) => {
       e.stopPropagation();
       if (isDragging || isResizing) return;
+      const bRect = root.getBoundingClientRect();
+      if (Number.isFinite(bRect.left) && Number.isFinite(bRect.top)) {
+        savedLayout.bubbleLeft = bRect.left;
+        savedLayout.bubbleTop = bRect.top;
+        savedLayout.left = bRect.left;
+        savedLayout.top = bRect.top;
+        root.style.left = `${bRect.left}px`;
+        root.style.top = `${bRect.top}px`;
+        root.style.right = 'auto';
+      }
       isCardExpanded = true;
       bubble.style.display = 'none';
       card.style.display = 'flex';
-      clampFloatingBounds();
+      clampFloatingBounds(true);
       updateLogsDisplay();
       drawMiniCandlestickChart();
     });
@@ -16766,7 +16984,7 @@
           <strong style="font-size:10.5px;color:#ffffff;letter-spacing:0.2px;">™ Watermark Controls</strong>
           <button type="button" data-wme-act="close" class="al-tb-close" title="Close">✕</button>
         </div>
-        <div style="padding:5px 8px;border-radius:7px;background:rgba(15,23,42,0.88);border:1px solid rgba(148,163,184,0.22);display:flex;flex-direction:column;gap:1px;">
+        <div style="padding:5px 8px;border-radius:3px;background:rgba(15,23,42,0.88);border:1px solid rgba(148,163,184,0.22);display:flex;flex-direction:column;gap:1px;">
           <div style="font-size:8.5px;color:#94a3b8;font-weight:700;">🔒 Fixed Brand &amp; Primary Site · Drag anywhere on screen</div>
           <div id="al-wm-prev-brand" style="font-size:10.5px;font-weight:900;color:${curColor};">${WM_DEFAULT_BRAND}</div>
           <div id="al-wm-prev-site" style="font-size:9px;font-weight:700;color:${curColor};opacity:0.92;">${WM_DEFAULT_SITE1} · ${escHtml(curSub)}</div>
@@ -21552,13 +21770,13 @@
           <button type="button" data-rec-act="closeLauncher" style="background:none;border:none;color:#94a3b8;font-weight:900;cursor:pointer;">✕</button>
         </div>
         <div class="al-rec-opt-grid">
-          <button type="button" class="al-rec-opt-btn ${recState.scope === 'genie' ? 'active' : ''}" data-rec-scope="genie">
-            <strong>🧞 Genie + Full PO</strong>
-            <span>Entire Pocket Option App, Chart, Bubble, Card &amp; Pen</span>
-          </button>
           <button type="button" class="al-rec-opt-btn ${recState.scope === 'screen' ? 'active' : ''}" data-rec-scope="screen">
-            <strong>🌐 Full Screen / Tab</strong>
-            <span>Native OS / Browser Tab &amp; Outside Apps (Zoom-Style)</span>
+            <strong>📱 Real Screen (Native OS)</strong>
+            <span>Zero-CPU hardware capture of full screen, charts &amp; overlay</span>
+          </button>
+          <button type="button" class="al-rec-opt-btn ${recState.scope === 'genie' ? 'active' : ''}" data-rec-scope="genie">
+            <strong>🪶 Tab / Light Mode</strong>
+            <span>Extension TabCapture or lightweight 30fps chart compositor</span>
           </button>
         </div>
         <div style="font-size:9.5px;font-weight:700;color:#94a3b8;display:flex;justify-content:space-between;align-items:center;">
@@ -21582,7 +21800,7 @@
         </button>
         <button type="button" class="al-rec-start-btn" data-rec-act="startRec">🔴 Start Recording (${(REC_QUALITY_MODES.find(q => q.id === recState.quality) || REC_QUALITY_MODES[1]).shortLabel})</button>
         <div style="font-size:8.5px;color:${hasExtCapture ? '#34d399' : '#94a3b8'};text-align:center;line-height:1.3;">
-          ${hasExtCapture ? '✅ 60fps Hardware TabCapture Ready (Zero Lag)' : '⚡ 60fps 3-Layer Real-Time Engine · Use 🌐 Mode for Native OS Capture'}
+          ${hasExtCapture ? '✅ Native Hardware Screen + Extension TabCapture Ready' : '📱 Uses Native Browser/Android OS Hardware Screen Recorder (Zero Lag)'}
         </div>
       `;
     }
@@ -21958,18 +22176,18 @@
       const blitMs = (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now()) - frameT0;
       recState.lastFrameDrawEma = (recState.lastFrameDrawEma || 3) * 0.85 + blitMs * 0.15;
 
-      // POST-FRAME MICRO-WORK PHASE (Runs ONLY after frame is delivered, NEVER during active pen drawing!)
-      if (bMode === 'live' && !isDrawingPenNow && blitMs < 8.5) {
+      // Keep lightweight fallback compositor subtle & low-CPU (no runaway main-thread thrashing)
+      if (bMode === 'live' && !isDrawingPenNow && blitMs < 7.0) {
         const shouldRefreshGenie = Boolean(
           root && !refreshedCanvasListThisFrame && !recState.poSliceJob &&
-          (recState.genieDirty || (nowMs - (recState.lastGenieDomAt || 0) >= 420))
+          (recState.genieDirty || (nowMs - (recState.lastGenieDomAt || 0) >= 850))
         );
         if (shouldRefreshGenie) {
           recState.lastGenieDomAt = nowMs;
           recState.genieDirty = false;
           if (!recState.genieDomCanvas) recState.genieDomCanvas = document.createElement('canvas');
           const gcv = recState.genieDomCanvas;
-          const dprGenie = Math.min(1.4, window.devicePixelRatio || 1.2);
+          const dprGenie = Math.min(1.15, window.devicePixelRatio || 1);
           const gw = Math.max(1, Math.round(vw * dprGenie));
           const gh = Math.max(1, Math.round(vh * dprGenie));
           if (gcv.width !== gw || gcv.height !== gh) {
@@ -21984,9 +22202,8 @@
             gctx.setTransform(dprGenie, 0, 0, dprGenie, 0, 0);
             paintWholeScreenDirectToCanvas(gctx, vw, vh, { onlyRootEl: root });
           }
-        } else if (!refreshedCanvasListThisFrame) {
-          // Ultra-tight 2.2ms DOM slice keeps every single 60Hz VSync tick well under 16.6ms!
-          const sliceBudget = Math.max(1.2, Math.min(2.4, 6.0 - blitMs));
+        } else if (!refreshedCanvasListThisFrame && (recState.poDirty || recState.poSliceJob || (nowMs - (recState.lastDirectDomAt || 0) >= 2200))) {
+          const sliceBudget = Math.max(0.9, Math.min(1.5, 4.5 - blitMs));
           stepPoDomSliceWorker(vw, vh, nowMs, sliceBudget);
         }
       }
@@ -22004,8 +22221,8 @@
       if (typeof requestAnimationFrame === 'function') {
         const paceLoop = (ts) => {
           if (!recState.compositorCanvas) { recState.compositorRaf = null; return; }
-          // VSync-locked real-time pacing: 60fps butter-smooth on normal frames (15ms guard prevents 120Hz double-push & never skips 60Hz 16.67ms ticks!)
-          const minGap = (recState.lastFrameDrawEma || 3) > 11.5 ? 30.5 : 15.0;
+          // Lightweight 30fps pacing cuts fallback compositor CPU load in half while staying crisp
+          const minGap = (recState.lastFrameDrawEma || 3) > 9.0 ? 46.0 : 31.0;
           if (!recState.paused && (ts - (recState.lastCompositeAt || 0) >= minGap)) {
             recState.lastCompositeAt = ts;
             drawGenieCompositeFrame();
@@ -22014,7 +22231,7 @@
         };
         recState.compositorRaf = requestAnimationFrame(paceLoop);
       } else {
-        recState.compositorTimer = setInterval(drawGenieCompositeFrame, 16);
+        recState.compositorTimer = setInterval(drawGenieCompositeFrame, 33);
       }
     }
 
@@ -22089,52 +22306,59 @@
       let isHardwareStream = false;
 
       if (activeScope === 'screen') {
-        // 1. Try silent Extension hardware 60fps TabCapture first (instant 0-prompt 1:1 pixels on Desktop)
-        const tabStream = await tryExtensionTabCaptureStream(wantInternal);
-        if (tabStream) {
-          recState.streamsToStop.push(tabStream);
-          displayStream = tabStream;
-          videoStream = tabStream;
-          isHardwareStream = true;
-        }
-        // 2. Otherwise use Native OS / Browser getDisplayMedia (Zoom-style 1:1 original screen capture on Android Lemur / Chrome / Edge)
-        if (!videoStream) {
-          const hasDisplay = typeof navigator !== 'undefined' && navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function';
-          if (hasDisplay) {
+        // Call Native getDisplayMedia IMMEDIATELY on the synchronous user click gesture!
+        // Never await chrome.runtime.sendMessage before getDisplayMedia, or Android Lemur expires user activation!
+        const hasDisplay = typeof navigator !== 'undefined' && navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function';
+        if (hasDisplay) {
+          try {
             try {
+              displayStream = await navigator.mediaDevices.getDisplayMedia({
+                video: {
+                  width: { ideal: idealW },
+                  height: { ideal: idealH },
+                  frameRate: { ideal: recState.clipQualityId === '720p' ? 30 : 45, max: 60 }
+                },
+                audio: wantInternal
+              });
+            } catch (firstErr) {
+              const fn = firstErr && firstErr.name ? firstErr.name : '';
+              if (fn === 'AbortError' || fn === 'NotAllowedError') throw firstErr;
               try {
-                displayStream = await navigator.mediaDevices.getDisplayMedia({
-                  video: {
-                    width: { ideal: idealW },
-                    height: { ideal: idealH },
-                    frameRate: { ideal: 60, max: 60 },
-                    displaySurface: 'browser'
-                  },
-                  preferCurrentTab: true,
-                  selfBrowserSurface: 'include',
-                  audio: wantInternal
-                });
-              } catch (firstErr) {
-                const fn = firstErr && firstErr.name ? firstErr.name : '';
-                if (fn === 'AbortError' || fn === 'NotAllowedError') throw firstErr;
-                try {
-                  displayStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: wantInternal });
-                } catch (secErr) {
-                  const sn = secErr && secErr.name ? secErr.name : '';
-                  if (sn === 'AbortError' || sn === 'NotAllowedError') throw secErr;
-                  displayStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
-                }
+                displayStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: wantInternal });
+              } catch (secErr) {
+                const sn = secErr && secErr.name ? secErr.name : '';
+                if (sn === 'AbortError' || sn === 'NotAllowedError') throw secErr;
+                displayStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
               }
-              recState.streamsToStop.push(displayStream);
-              videoStream = displayStream;
-              isHardwareStream = true;
-            } catch (err) {
-              const name = err && err.name ? err.name : '';
-              if (name === 'AbortError') return;
-              showTopScreenshotToast('⚡ Switching to Z-Index Direct Screen Compositor', 'info');
             }
+            recState.streamsToStop.push(displayStream);
+            videoStream = displayStream;
+            isHardwareStream = true;
+          } catch (err) {
+            const name = err && err.name ? err.name : '';
+            if (name === 'AbortError' || name === 'NotAllowedError') {
+              showTopScreenshotToast('Recording cancelled — screen permission required', 'warn');
+              return;
+            }
+            const tabStream = await tryExtensionTabCaptureStream(wantInternal);
+            if (tabStream) {
+              recState.streamsToStop.push(tabStream);
+              displayStream = tabStream;
+              videoStream = tabStream;
+              isHardwareStream = true;
+            } else {
+              showTopScreenshotToast('⚡ Using Lightweight 30fps Tab Recorder', 'info');
+            }
+          }
+        } else {
+          const tabStream = await tryExtensionTabCaptureStream(wantInternal);
+          if (tabStream) {
+            recState.streamsToStop.push(tabStream);
+            displayStream = tabStream;
+            videoStream = tabStream;
+            isHardwareStream = true;
           } else {
-            showTopScreenshotToast('⚡ Using Z-Index Direct Screen Compositor', 'info');
+            showTopScreenshotToast('⚡ Using Lightweight 30fps Tab Recorder', 'info');
           }
         }
       } else {
@@ -22149,15 +22373,13 @@
 
       recState.isHardwareStream = isHardwareStream;
       if (!videoStream) {
-        // Prewarm visible icons/flags ONCE before recording starts (never stalls mid-recording!)
         triggerViewportAssetPrewarm(true);
         const comp = document.createElement('canvas');
         recState.compositorCanvas = comp;
         if (typeof comp.captureStream !== 'function') {
-          showTopScreenshotToast('❌ Canvas recording unavailable in this browser', 'warn');
+          showTopScreenshotToast('❌ Screen recording unavailable in this browser', 'warn');
           return;
         }
-        // Prefer VSync-locked manual captureStream(0) + requestFrame() so MediaRecorder stamps exact 1:1 wall-clock PTS with ZERO beat-frequency stutter!
         let testStream = null;
         try { testStream = comp.captureStream(0); } catch {}
         const testTrack = testStream && testStream.getVideoTracks ? testStream.getVideoTracks()[0] : null;
@@ -22166,19 +22388,18 @@
           recState.captureTrack = testTrack;
         } else {
           if (testStream) { try { testStream.getTracks().forEach(t => t.stop()); } catch {} }
-          videoStream = comp.captureStream(60);
+          videoStream = comp.captureStream(30);
           recState.captureTrack = null;
         }
         recState.streamsToStop.push(videoStream);
         drawGenieCompositeFrame();
         startSmoothCompositeLoop();
 
-        // Passive ultra-light interaction hooks immediately refresh DOM modals/dropdowns without burning CPU while idle
         let dirtyTimer = null;
         const kickDomRefresh = (ev) => {
           if (!recState.recording || livePenState.activeStroke || livePenState._activeLaser) return;
           const nowK = Date.now();
-          if (nowK - (recState.lastDirtyKickAt || 0) < 70) return;
+          if (nowK - (recState.lastDirtyKickAt || 0) < 120) return;
           recState.lastDirtyKickAt = nowK;
           const tgt = ev && ev.target;
           if (root && tgt && root.contains && root.contains(tgt)) {
@@ -22193,7 +22414,7 @@
                 recState.poDirty = true;
                 recState.genieDirty = true;
               }
-            }, 140);
+            }, 180);
           }
         };
         const onRecResize = () => {
@@ -22214,7 +22435,7 @@
         };
       }
 
-      // Build clean mixed Audio track (Genie App Sounds + Optional System Audio + Optional Mic)
+      // Direct Audio Pass-Through (only mix with AudioContext when >1 active audio stream to minimize CPU load)
       let finalAudioTracks = [];
       try {
         let micStream = null;
@@ -22227,11 +22448,12 @@
           }
         }
 
-        const internalStream = wantInternal ? ensureGenieAudioRecStream() : null;
+        const displayHasAudio = Boolean(displayStream && displayStream.getAudioTracks().length > 0);
+        const internalStream = (wantInternal && (!isHardwareStream || !displayHasAudio || wantMic)) ? ensureGenieAudioRecStream() : null;
         genieAudioRecActive = Boolean(wantInternal && internalStream);
 
         const sourceAudioStreams = [];
-        if (displayStream && displayStream.getAudioTracks().length > 0 && wantInternal) {
+        if (displayHasAudio && wantInternal) {
           sourceAudioStreams.push(new MediaStream(displayStream.getAudioTracks()));
         }
         if (internalStream && internalStream.getAudioTracks().length > 0 && wantInternal) {
@@ -22242,7 +22464,7 @@
         }
 
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (sourceAudioStreams.length > 0 && AudioCtx) {
+        if (sourceAudioStreams.length > 1 && AudioCtx) {
           const mixCtx = new AudioCtx();
           if (mixCtx.state === 'suspended' && typeof mixCtx.resume === 'function') {
             await mixCtx.resume().catch(() => {});
@@ -22269,7 +22491,7 @@
       const picked = pickSupportedRecorderMime(finalAudioTracks.length > 0);
       const effectiveBitrate = isHardwareStream
         ? qPreset.bitrate
-        : Math.min(qPreset.bitrate, recState.clipQualityId === '720p' ? 2800000 : (recState.clipQualityId === '1080p' ? 4000000 : 5500000));
+        : Math.min(qPreset.bitrate, recState.clipQualityId === '720p' ? 2400000 : (recState.clipQualityId === '1080p' ? 3500000 : 4800000));
       let recorder = null;
       try {
         recorder = new MediaRecorder(combinedStream, { mimeType: picked.mimeType, videoBitsPerSecond: effectiveBitrate });
@@ -22326,7 +22548,7 @@
       recState.pauseStartedAt = 0;
       recState.pausedTotalMs = 0;
       recState.elapsedMs = 0;
-      recorder.start(2000);
+      recorder.start(1000);
 
       recState.timerInterval = setInterval(() => {
         if (!recState.recording || recState.paused) return;
@@ -22337,7 +22559,7 @@
       updateRecPillDOM();
       playSoundEffect('click', toolsState.soundVolume, toolsState.toneStyle);
       showTopScreenshotToast(
-        isHardwareStream ? `🔴 Recording 60fps Hardware Stream (${qPreset.shortLabel})...` : `🔴 Recording 60fps Real-Time Smooth (${qPreset.shortLabel})...`,
+        isHardwareStream ? `🔴 Recording Native Hardware Screen (${qPreset.shortLabel})...` : `🔴 Recording Light Tab Mode (${qPreset.shortLabel})...`,
         'info'
       );
     }
@@ -23777,6 +23999,13 @@
       card.classList.remove('fullscreen');
       card.style.display = 'none';
       bubble.style.display = 'flex';
+      if (typeof savedLayout.bubbleLeft === 'number' && Number.isFinite(savedLayout.bubbleLeft) && typeof savedLayout.bubbleTop === 'number' && Number.isFinite(savedLayout.bubbleTop)) {
+        root.style.left = `${savedLayout.bubbleLeft}px`;
+        root.style.top = `${savedLayout.bubbleTop}px`;
+        root.style.right = 'auto';
+        savedLayout.left = savedLayout.bubbleLeft;
+        savedLayout.top = savedLayout.bubbleTop;
+      }
       if (tmState.activeSubTab === 'session_log' || tmState.activeSubTab === 'calendar') {
         tmState.activeSubTab = 'trade';
         savePersistedState();
@@ -23784,7 +24013,8 @@
       navTabs.forEach(t => t.classList.toggle('active', t.getAttribute('data-tab') === savedLayout.activeTab));
       renderTradeManager();
       renderDockActions();
-      clampFloatingBounds();
+      clampFloatingBounds(false);
+      savePersistedState();
     });
 
     cardFullscreenBtn.addEventListener('click', (e) => {
@@ -23806,7 +24036,7 @@
           savePersistedState();
         }
         navTabs.forEach(t => t.classList.toggle('active', t.getAttribute('data-tab') === savedLayout.activeTab));
-        clampFloatingBounds();
+        clampFloatingBounds(true);
       } else {
         syncResponsiveCardLayout();
       }
@@ -23817,7 +24047,8 @@
     let startX, startY, initialLeft, initialTop;
     function onDragStart(e) {
       if (isResizing) return;
-      if (e.target && e.target.closest && e.target.closest('button')) return;
+      if (isCardExpanded && card.classList.contains('fullscreen')) return;
+      if (e.target && e.target.closest && e.target.closest('button, input, select, textarea, a, #al-resize-grip')) return;
       closeAladdinToolbox();
       if (recLauncherEl) recLauncherEl.classList.remove('open');
       isDragging = false;
@@ -23839,10 +24070,26 @@
       if (Math.abs(deltaX) > 6 || Math.abs(deltaY) > 6) {
         isDragging = true;
         if (e.cancelable) e.preventDefault();
-        const maxLeft = Math.max(6, window.innerWidth - Math.max(54, root.offsetWidth) - 6);
-        const maxTop = Math.max(6, window.innerHeight - Math.max(54, root.offsetHeight) - 6);
-        const nextL = Math.max(6, Math.min(maxLeft, initialLeft + deltaX));
-        const nextT = Math.max(6, Math.min(maxTop, initialTop + deltaY));
+        const winW = window.innerWidth;
+        const winH = window.innerHeight;
+        let nextL, nextT;
+        if (!isCardExpanded) {
+          const bW = Math.max(48, (bubble && bubble.offsetWidth) || root.offsetWidth || 56);
+          const bH = Math.max(48, (bubble && bubble.offsetHeight) || root.offsetHeight || 56);
+          nextL = Math.max(2, Math.min(Math.max(2, winW - bW - 2), initialLeft + deltaX));
+          nextT = Math.max(2, Math.min(Math.max(2, winH - bH - 2), initialTop + deltaY));
+          savedLayout.bubbleLeft = nextL;
+          savedLayout.bubbleTop = nextT;
+        } else {
+          const cardW = Math.max(196, card.offsetWidth || root.offsetWidth || savedLayout.width || 304);
+          const cardH = Math.max(205, card.offsetHeight || root.offsetHeight || savedLayout.height || 468);
+          const minL = -(cardW - 48);
+          const maxL = Math.max(minL, winW - 48);
+          const minT = -(cardH - 44);
+          const maxT = Math.max(minT, winH - 38);
+          nextL = Math.max(minL, Math.min(maxL, initialLeft + deltaX));
+          nextT = Math.max(minT, Math.min(maxT, initialTop + deltaY));
+        }
         root.style.left = `${nextL}px`;
         root.style.top = `${nextT}px`;
         root.style.right = 'auto';
@@ -23857,10 +24104,26 @@
       document.removeEventListener('touchmove', onDragMove);
       document.removeEventListener('touchend', onDragEnd);
     }
+    function onCardEdgePullStart(e) {
+      if (!isCardExpanded || isResizing || card.classList.contains('fullscreen')) return;
+      if (e.target && e.target.closest && e.target.closest('button, input, select, textarea, a, #al-resize-grip')) return;
+      const cRect = card.getBoundingClientRect();
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      const inBottomStrip = clientY >= cRect.bottom - 28;
+      const tuckedTop = cRect.top < 0 && !(e.target && e.target.closest && e.target.closest('.al-scroll-body'));
+      if (!inBottomStrip && !tuckedTop) return;
+      onDragStart(e);
+    }
     bubble.addEventListener('mousedown', onDragStart);
     bubble.addEventListener('touchstart', onDragStart, { passive: true });
     dragHandle.addEventListener('mousedown', onDragStart);
     dragHandle.addEventListener('touchstart', onDragStart, { passive: true });
+    if (fixedDockEl) {
+      fixedDockEl.addEventListener('mousedown', onDragStart);
+      fixedDockEl.addEventListener('touchstart', onDragStart, { passive: true });
+    }
+    card.addEventListener('mousedown', onCardEdgePullStart);
+    card.addEventListener('touchstart', onCardEdgePullStart, { passive: true });
 
     let resizeStartX, resizeStartY, startWidth, startHeight;
     function onResizeStart(e) {
