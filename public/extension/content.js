@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Aladdin Genie -> Pocket Option Floating Bot Overlay (Lemur & Quetta Edition)
 // @namespace    https://www.AladdinAI.trade
-// @version      1.0.0.024
-// @description  AladdinGenie Version 1.0.0.024 (www.AladdinAI.trade): Clean Minimal Manager Layout + Adaptive OTC & All-Timeframe Zero-Lag Price-Action Sniper + 3L Discipline Shield
+// @version      1.0.0.025
+// @description  AladdinGenie Version 1.0.0.025 (www.AladdinAI.trade): Obsidian Flat Fintech Overlay + Adaptive OTC & All-Timeframe Zero-Lag Price-Action Sniper + 3L Discipline Shield
 // @match        https://*.p.finance/*
 // @match        https://m.p.finance/*
 // @match        https://*.pocketoption.com/*
@@ -24,7 +24,7 @@
   if (window.__ALADDIN_GENIE_INJECTED__) return;
   window.__ALADDIN_GENIE_INJECTED__ = true;
 
-  const ALADDIN_VERSION = '1.0.0.024';
+  const ALADDIN_VERSION = '1.0.0.025';
   let isRecActiveFlag = false;
   console.log(`[AladdinGenie] Version ${ALADDIN_VERSION} Initializing (AladdinAI Toolbox + Real-Time 60fps VSync-Locked Screen Capture)`);
 
